@@ -30,14 +30,13 @@
     const I = st.info;
     $('#pkgCards').innerHTML = Object.entries(I.packages).map(([k, p]) => {
       const a = I.availability[k];
-      return `<div class="pkg ${k === 'VIP' ? 'vip' : ''}">
-        ${k === 'VIP' ? '<span class="ribbon">TERHAD 4 MEJA</span>' : ''}
+      return `<div class="pkg ${k === 'VIP' ? 'vip' : ''} ${a.soldOut ? 'is-sold' : ''}">
         <p class="name">${esc(p.label)}</p>
         <div class="price">RM${p.price} <small>/ ${esc(p.unit)}</small></div>
         <ul>${p.perks.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
         <div class="spacer"></div>
         <a href="#tempah" class="btn ${k === 'VIP' ? 'btn-gold' : 'btn-wine'}" data-pick="${k}">Pilih ${esc(p.label)}</a>
-        ${a.soldOut ? '<div class="soldout">HABIS DITEMPAH</div>' : ''}
+        ${a.soldOut ? '<div class="soldout"><b>SOLD OUT</b><span>HABIS DITEMPAH</span></div>' : ''}
       </div>`;
     }).join('');
     $$('[data-pick]').forEach(b => b.addEventListener('click', () => { pick(b.dataset.pick); go(1); }));
@@ -45,11 +44,12 @@
 
   function renderChoose() {
     const I = st.info;
+    if (st.pkg && I.availability[st.pkg].soldOut) { st.pkg = null; st.qty = 1; }
     $('#pkgChoose').innerHTML = Object.entries(I.packages).map(([k, p]) => {
       const a = I.availability[k];
       return `<button type="button" class="opt ${st.pkg === k ? 'sel' : ''}" data-k="${k}" ${a.soldOut ? 'disabled' : ''}>
         <strong>${esc(p.label)}</strong><span>RM${p.price} / ${esc(p.unit)}</span>
-        ${a.soldOut ? '<em>Habis ditempah</em>' : ''}</button>`;
+        ${a.soldOut ? '<i class="sold-tag">SOLD OUT</i>' : ''}</button>`;
     }).join('');
     $$('#pkgChoose .opt').forEach(b => b.addEventListener('click', () => pick(b.dataset.k)));
     updateQty();

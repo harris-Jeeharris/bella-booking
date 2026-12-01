@@ -131,7 +131,7 @@ function availability() {
 // What customers may see: only whether a package is sold out and how many they can book at once.
 function publicAvailability() {
   const a = availability(), out = {};
-  for (const [k, v] of Object.entries(a)) out[k] = { soldOut: v.left <= 0, maxQty: Math.max(0, Math.min(CFG.packages[k].maxPerBooking, v.left)) };
+  for (const [k, v] of Object.entries(a)) out[k] = { soldOut: v.left <= 0, maxQty: CFG.packages[k].maxPerBooking }; // never reveal how many are left
   return out;
 }
 
@@ -206,7 +206,7 @@ function createBooking(v, { status, source }) {
   try {
     const n = v.pkg === 'VIP' ? v.qty : v.pax;
     const seats = allocate(v.pkg, n, takenSeats(v.pkg));
-    if (!seats) { db.exec('ROLLBACK'); return { error: `Maaf, ${CFG.packages[v.pkg].label} tidak mencukupi untuk jumlah ini. Sila kurangkan jumlah atau pilih pakej lain.` }; }
+    if (!seats) { db.exec('ROLLBACK'); return { error: `Maaf, tempat ${CFG.packages[v.pkg].label} tidak mencukupi untuk jumlah ini. Sila kurangkan jumlah atau pilih pakej lain.` }; }
     const id = newId(), token = newToken(), t = now();
     db.prepare(`INSERT INTO bookings (id,token,created_at,updated_at,name,phone,pkg,qty,pax,amount,seats,guests,note,pay_ref,status,source,has_receipt)
                 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
