@@ -298,9 +298,10 @@ function serveStatic(res, rel) {
   fs.stat(file, (err, st) => {
     if (err || !st.isFile()) return send(res, 404, 'Not found');
     const ext = path.extname(file).toLowerCase();
-    const isHtml = ext === '.html';
+    // pages, scripts and styles: always check for a newer version, so updates show at once
+    const fresh = ['.html', '.js', '.css'].includes(ext);
     res.writeHead(200, { 'content-type': MIME[ext] || 'application/octet-stream', 'x-content-type-options': 'nosniff',
-      'cache-control': isHtml ? 'no-cache' : 'public, max-age=3600' });
+      'cache-control': fresh ? 'no-cache' : 'public, max-age=3600' });
     fs.createReadStream(file).pipe(res);
   });
 }
