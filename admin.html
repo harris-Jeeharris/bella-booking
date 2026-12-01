@@ -1,0 +1,357 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Admin — Malam Santai Bella Astillah</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="/img/jeeharris-logo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;800&family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/app.css">
+<style>
+  body{background:#f4efe9}
+  .wrap{max-width:1240px}
+  .login{max-width:380px;margin:80px auto;background:#fff;border-radius:20px;padding:28px;box-shadow:var(--shadow);text-align:center}
+  .login img{height:70px;margin:0 auto 10px;background:var(--wine);border-radius:14px;padding:8px}
+  .bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:18px 0}
+  .bar .sp{flex:1}
+  .stats{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-bottom:18px}
+  @media (max-width:900px){.stats{grid-template-columns:repeat(2,1fr)}}
+  .stat{background:#fff;border-radius:14px;padding:14px 16px;border:1px solid var(--line)}
+  .stat small{display:block;color:var(--muted);font-weight:700;font-size:12px;letter-spacing:.06em;text-transform:uppercase}
+  .stat b{font-family:var(--serif);font-size:26px;color:var(--wine-2)}
+  .stat.alert{border-color:#f1c36b;background:#fff8e8}
+  .tabs{display:flex;gap:6px;border-bottom:2px solid var(--line);margin-bottom:16px;overflow-x:auto}
+  .tabs button{border:0;background:none;padding:10px 16px;font-weight:700;color:var(--muted);border-bottom:3px solid transparent;margin-bottom:-2px;cursor:pointer;white-space:nowrap}
+  .tabs button.on{color:var(--wine);border-bottom-color:var(--wine)}
+  .pane{display:none}.pane.on{display:block}
+  .filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+  .filters button{border:1.5px solid var(--line);background:#fff;border-radius:99px;padding:6px 14px;font-weight:700;font-size:13px;cursor:pointer}
+  .filters button.on{background:var(--wine);color:#fff;border-color:var(--wine)}
+  .filters input{flex:1;min-width:200px}
+  .bk{background:#fff;border:1px solid var(--line);border-radius:14px;margin-bottom:10px;overflow:hidden}
+  .bk-h{display:grid;grid-template-columns:110px 1.4fr 1fr 1.2fr 90px 150px;gap:10px;align-items:center;padding:12px 14px;cursor:pointer}
+  @media (max-width:900px){.bk-h{grid-template-columns:1fr 1fr;}}
+  .bk-h .id{font-family:ui-monospace,Menlo,monospace;font-weight:800}
+  .bk-h small{display:block;color:var(--muted);font-size:12px}
+  .badge{display:inline-block;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:800}
+  .b-PENDING{background:#fff1d6;color:#8a5200}.b-CONFIRMED{background:#dcf3e6;color:#14532d}.b-REJECTED,.b-CANCELLED{background:#fde2df;color:#8f1d16}
+  .in{background:#14532d;color:#fff}
+  .bk-b{display:none;border-top:1px solid var(--line);padding:16px;background:#fffcf8}
+  .bk.open .bk-b{display:grid;grid-template-columns:240px 1fr;gap:20px}
+  @media (max-width:760px){.bk.open .bk-b{grid-template-columns:1fr}}
+  .rc{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#fff;text-align:center;min-height:120px;display:flex;align-items:center;justify-content:center}
+  .rc img{cursor:zoom-in;max-height:360px;object-fit:contain}
+  .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+  .acts .btn{padding:8px 14px;font-size:13px}
+  .btn-ok{background:var(--ok);color:#fff}.btn-bad{background:var(--bad);color:#fff}.btn-grey{background:#e9e2da;color:var(--ink)}
+  .gl{margin:6px 0 0;padding-left:18px;font-size:14px}
+  .map-sec{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:14px}
+  .map-sec h3{margin:0 0 10px;font-family:var(--serif);color:var(--wine-2)}
+  .map-row{display:flex;gap:6px;margin-bottom:6px;flex-wrap:wrap}
+  .st{width:86px;height:58px;border-radius:10px;border:1.5px solid var(--line);background:#f7f3ee;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:12px;cursor:default}
+  .st b{font-size:15px}.st small{font-size:10px;font-family:ui-monospace,monospace}
+  .st.PENDING{background:#fff1d6;border-color:#f1c36b;cursor:pointer}
+  .st.CONFIRMED{background:#dcf3e6;border-color:#8fd1ad;cursor:pointer}
+  .st.IN{background:#14532d;color:#fff;border-color:#14532d;cursor:pointer}
+  .st.vipt{width:150px;height:80px}
+  .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;margin-bottom:12px}
+  .legend span::before{content:"";display:inline-block;width:14px;height:14px;border-radius:4px;margin-right:6px;vertical-align:-2px;background:var(--c);border:1px solid rgba(0,0,0,.1)}
+  .kit{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media (max-width:760px){.kit{grid-template-columns:1fr}}
+  .kit table{width:100%;border-collapse:collapse;background:#fff;border-radius:12px;overflow:hidden}
+  .kit th,.kit td{padding:9px 12px;border-bottom:1px solid var(--line);text-align:left;font-size:14px}
+  .kit th{background:#f6ede2;font-size:12px;letter-spacing:.06em;text-transform:uppercase}
+  .kit td.n{text-align:right;font-weight:800}
+  .formcard{background:#fff;border:1px solid var(--line);border-radius:14px;padding:18px;max-width:860px}
+  .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#120708;color:#fff;padding:12px 18px;border-radius:12px;font-weight:600;z-index:200;display:none;max-width:90vw}
+  .toast.on{display:block}
+  .switch{display:inline-flex;align-items:center;gap:8px;font-weight:700;font-size:14px;background:#fff;border:1px solid var(--line);padding:6px 12px;border-radius:99px}
+  .dot{width:10px;height:10px;border-radius:50%}
+</style>
+</head>
+<body>
+<header class="topbar"><div class="wrap"><img class="brand" src="/img/brand-logo.png" alt=""><nav><a href="/" target="_blank">Open booking page ↗</a></nav><img class="jh" src="/img/jeeharris-logo.png" alt=""></div></header>
+
+<div class="login hidden" id="login">
+  <img src="/img/jeeharris-logo.png" alt="">
+  <h2 style="font-family:var(--serif);margin:6px 0 4px">Admin login</h2>
+  <p class="hint" style="margin:0 0 16px">Malam Santai Bersama Bella Astillah</p>
+  <form id="loginForm"><input class="input" type="password" id="pw" placeholder="Password" autocomplete="current-password"><button class="btn btn-wine" style="width:100%;margin-top:12px">Log in</button></form>
+  <div class="err" id="loginErr"></div>
+</div>
+
+<div class="wrap hidden" id="app">
+  <div class="bar">
+    <h2 style="font-family:var(--serif);margin:0;color:var(--wine-2)">Bookings dashboard</h2>
+    <span class="sp"></span>
+    <span class="switch" id="openState"></span>
+    <button class="btn btn-sm btn-grey" id="toggleOpen"></button>
+    <a class="btn btn-sm btn-grey" href="/api/admin/export.csv">⬇ Export CSV</a>
+    <button class="btn btn-sm btn-grey" id="refresh">↻ Refresh</button>
+    <button class="btn btn-sm btn-ghost" id="logout">Log out</button>
+  </div>
+  <div class="stats" id="stats"></div>
+  <div class="tabs"><button data-t="list" class="on">Bookings</button><button data-t="map">Seat map (admin only)</button><button data-t="kitchen">Kitchen summary</button><button data-t="add">+ Add booking</button></div>
+
+  <div class="pane on" data-p="list">
+    <div class="filters" id="filters">
+      <button data-f="ALL" class="on">All</button><button data-f="PENDING">Pending</button><button data-f="CONFIRMED">Confirmed</button><button data-f="REJECTED">Rejected</button><button data-f="CANCELLED">Cancelled</button>
+      <input class="input" id="search" placeholder="Search ID, name, phone, seat…" style="padding:8px 14px">
+    </div>
+    <div id="list"></div>
+  </div>
+
+  <div class="pane" data-p="map">
+    <div class="legend"><span style="--c:#f7f3ee">Free</span><span style="--c:#fff1d6">Pending payment check</span><span style="--c:#dcf3e6">Confirmed</span><span style="--c:#14532d">Checked in</span></div>
+    <p class="hint" style="margin-top:-4px">Tap a taken seat to open its booking. Customers never see this map — seats are given automatically.</p>
+    <div id="map"></div>
+  </div>
+
+  <div class="pane" data-p="kitchen">
+    <p class="hint">Counts every pending + confirmed booking (rejected and cancelled are left out).</p>
+    <div class="kit" id="kitchen"></div>
+  </div>
+
+  <div class="pane" data-p="add">
+    <div class="formcard">
+      <p class="hint" style="margin-top:0">For bookings received by WhatsApp, phone or walk-in. Seats are assigned automatically, the same way as online bookings.</p>
+      <div class="row2">
+        <div class="field"><label class="label">Name</label><input class="input" id="mName" maxlength="80"></div>
+        <div class="field"><label class="label">Phone</label><input class="input" id="mPhone" type="tel" maxlength="20"></div>
+      </div>
+      <div class="row2">
+        <div class="field"><label class="label">Package</label><select class="input" id="mPkg"></select></div>
+        <div class="field"><label class="label" id="mQtyLabel">People</label><input class="input" id="mQty" type="number" min="1" value="1"></div>
+      </div>
+      <div id="mGuests"></div>
+      <div class="row2">
+        <div class="field"><label class="label">Payment</label><select class="input" id="mStatus"><option value="CONFIRMED">Paid — confirm now</option><option value="PENDING">Not paid yet — keep pending</option></select></div>
+        <div class="field"><label class="label">Payment ref / note</label><input class="input" id="mRef" maxlength="60" placeholder="e.g. cash, DuitNow ref"></div>
+      </div>
+      <div class="field"><label class="label">Note</label><input class="input" id="mNote" maxlength="300"></div>
+      <div class="err" id="mErr"></div>
+      <button class="btn btn-wine" id="mSave">Create booking &amp; assign seats</button>
+    </div>
+  </div>
+</div>
+
+<div class="lb" id="lb"><img alt=""></div>
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const LABEL = { PENDING: 'Pending', CONFIRMED: 'Confirmed', REJECTED: 'Rejected', CANCELLED: 'Cancelled' };
+  let D = null, INFO = null, filter = 'ALL', openIds = new Set();
+  const toast = m => { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('on'), 3500); };
+  const fmtTime = s => new Date(s).toLocaleString('en-GB', { timeZone: 'Asia/Kuala_Lumpur', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const api = async (url, body) => {
+    const r = await fetch(url, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : { cache: 'no-store' });
+    if (r.status === 401) { showLogin(); throw new Error('Please log in.'); }
+    const d = await r.json(); if (!r.ok) throw new Error(d.error || 'Failed'); return d;
+  };
+  function showLogin() { $('#login').classList.remove('hidden'); $('#app').classList.add('hidden'); }
+
+  $('#loginForm').onsubmit = async e => {
+    e.preventDefault();
+    const r = await fetch('/api/admin/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ password: $('#pw').value }) });
+    const d = await r.json();
+    if (!r.ok) { const er = $('#loginErr'); er.textContent = d.error; er.classList.add('on'); return; }
+    $('#login').classList.add('hidden'); start();
+  };
+  $('#logout').onclick = async () => { await api('/api/admin/logout', {}); location.reload(); };
+  $$('.tabs button').forEach(b => b.onclick = () => { $$('.tabs button').forEach(x => x.classList.toggle('on', x === b)); $$('.pane').forEach(p => p.classList.toggle('on', p.dataset.p === b.dataset.t)); });
+  $$('#filters button').forEach(b => b.onclick = () => { filter = b.dataset.f; $$('#filters button').forEach(x => x.classList.toggle('on', x === b)); renderList(); });
+  $('#search').oninput = renderList;
+  $('#refresh').onclick = () => refresh().then(() => toast('Updated'));
+  $('#lb').onclick = () => $('#lb').classList.remove('on');
+
+  async function start() {
+    try { await refresh(); } catch { return; }
+    $('#app').classList.remove('hidden');
+    INFO = await (await fetch('/api/info')).json();
+    setupManual();
+    setInterval(() => refresh().catch(() => {}), 20000);
+  }
+  async function refresh() { D = await api('/api/admin/bookings'); renderAll(); }
+  function renderAll() { renderStats(); renderList(); renderMap(); renderKitchen(); renderOpen(); }
+
+  function renderOpen() {
+    const o = D.open;
+    $('#openState').innerHTML = `<span class="dot" style="background:${o.open ? '#1f7a4d' : '#b3261e'}"></span>${o.open ? 'Bookings OPEN' : 'Bookings CLOSED'}${!o.beforeClose ? ' (deadline passed)' : ''}`;
+    $('#toggleOpen').textContent = o.manual ? 'Close bookings' : 'Open bookings';
+    $('#toggleOpen').onclick = async () => {
+      if (o.manual && !confirm('Close online bookings now? Customers will see a "closed" message.')) return;
+      await api('/api/admin/settings', { open: !o.manual }); await refresh();
+    };
+  }
+
+  function renderStats() {
+    const b = D.bookings, act = b.filter(x => x.status === 'PENDING' || x.status === 'CONFIRMED');
+    const pend = b.filter(x => x.status === 'PENDING').length;
+    const conf = b.filter(x => x.status === 'CONFIRMED');
+    const rev = conf.reduce((s, x) => s + x.amount, 0), pendRev = b.filter(x => x.status === 'PENDING').reduce((s, x) => s + x.amount, 0);
+    const a = D.availability, pax = act.reduce((s, x) => s + x.pax, 0);
+    $('#stats').innerHTML = `
+      <div class="stat ${pend ? 'alert' : ''}"><small>To check</small><b>${pend}</b> <span class="hint">receipts</span></div>
+      <div class="stat"><small>Confirmed sales</small><b>RM${rev.toLocaleString()}</b><div class="hint">+ RM${pendRev.toLocaleString()} pending</div></div>
+      <div class="stat"><small>Guests booked</small><b>${pax}</b> <span class="hint">/ ${a.SANTAI.total + a.PREMIUM.total + a.VIP.total * 5}</span></div>
+      <div class="stat"><small>Santai · Premium left</small><b>${a.SANTAI.left} · ${a.PREMIUM.left}</b></div>
+      <div class="stat"><small>VIP tables left</small><b>${a.VIP.left}</b> <span class="hint">/ ${a.VIP.total}</span></div>`;
+  }
+
+  const waLinkFor = b => {
+    const ticket = `${location.origin}/tiket?id=${encodeURIComponent(b.id)}&k=${encodeURIComponent(b.token)}`;
+    const seatWord = b.pkg === 'VIP' ? 'Meja' : 'Seat';
+    const t = b.status === 'CONFIRMED'
+      ? `Hai ${b.name}, bayaran anda telah DISAHKAN ✅\nBerikut e-baucar tempahan anda untuk Malam Santai Bersama Bella Astillah.\n\n🎟️ ID: ${b.id}\n📦 Pakej: ${b.pkgLabel}${b.pkg === 'VIP' ? ' × ' + b.qty : ''} (${b.pax} orang)\n💺 ${seatWord}: ${b.seats.join(', ')}\n💰 Jumlah dibayar: RM${b.amount}\n\n📅 Isnin, 7 Disember 2026 | Bermula 6 petang\n📍 Kopi Saigon X Nasi Kak Wok Jeeharris, Ranau\n\n👉 Buka & simpan e-baucar anda di sini:\n${ticket}\n\nSila tunjukkan e-baucar ini di kaunter semasa ketibaan. Terima kasih & jumpa nanti! ❤️`
+      : b.status === 'REJECTED'
+      ? `Hai ${b.name}, kami tidak dapat mengesahkan bayaran untuk tempahan ${b.id}. Boleh hantar semula resit pembayaran yang betul? Terima kasih.`
+      : `Hai ${b.name}, berkenaan tempahan ${b.id} (Malam Santai Bersama Bella Astillah).\nTiket: ${ticket}`;
+    return `https://wa.me/${b.phone}?text=${encodeURIComponent(t)}`;
+  };
+
+  function renderList() {
+    const s = $('#search').value.trim().toLowerCase();
+    const rows = D.bookings.filter(b => (filter === 'ALL' || b.status === filter) &&
+      (!s || [b.id, b.name, b.phone, b.seats.join(' '), b.payRef].join(' ').toLowerCase().includes(s)));
+    if (!rows.length) { $('#list').innerHTML = '<p class="hint">No bookings here yet.</p>'; return; }
+    $('#list').innerHTML = rows.map(b => `
+      <div class="bk ${openIds.has(b.id) ? 'open' : ''}" data-id="${esc(b.id)}">
+        <div class="bk-h">
+          <div><span class="id">${esc(b.id)}</span><small>${fmtTime(b.createdAt)}${b.source === 'manual' ? ' · manual' : ''}</small></div>
+          <div><b>${esc(b.name)}</b><small>+${esc(b.phone)}</small></div>
+          <div>${esc(b.pkgLabel)} × ${b.qty}<small>${b.pax} pax · RM${b.amount}</small></div>
+          <div><b>${b.seats.map(esc).join(', ')}</b></div>
+          <div>${b.hasReceipt ? '🧾' : '<span class="hint">no receipt</span>'}</div>
+          <div><span class="badge b-${b.status}">${LABEL[b.status]}</span> ${b.checkedIn ? '<span class="badge in">IN</span>' : ''}</div>
+        </div>
+        <div class="bk-b">
+          <div class="rc">${b.hasReceipt ? `<img data-rc="${esc(b.id)}" alt="Receipt" loading="lazy">` : '<span class="hint">No receipt (manual booking)</span>'}</div>
+          <div>
+            <div><b>Food & drinks</b><ol class="gl">${b.guests.map(g => `<li>${g.name ? `<b>${esc(g.name)}</b> — ` : ''}${esc(g.food)} + ${esc(g.drink)}</li>`).join('')}</ol></div>
+            ${b.payRef ? `<p style="margin:8px 0 0"><b>Payment ref:</b> ${esc(b.payRef)}</p>` : ''}
+            ${b.note ? `<p style="margin:8px 0 0"><b>Customer note:</b> ${esc(b.note)}</p>` : ''}
+            <div class="field" style="margin:10px 0 0"><label class="label" style="font-size:12px">Admin note</label><input class="input aNote" value="${esc(b.adminNote)}" maxlength="500" style="padding:8px 12px"></div>
+            <div class="acts">
+              ${b.status !== 'CONFIRMED' ? `<button class="btn btn-ok" data-st="CONFIRMED">✓ Confirm &amp; send e-voucher</button>` : ''}
+              ${b.status === 'PENDING' ? `<button class="btn btn-bad" data-st="REJECTED">✕ Reject (frees seats)</button>` : ''}
+              ${b.status === 'CONFIRMED' || b.status === 'PENDING' ? `<button class="btn btn-grey" data-st="CANCELLED">Cancel booking</button>` : ''}
+              ${b.status === 'CONFIRMED' ? `<button class="btn btn-grey" data-st="PENDING">Back to pending</button>` : ''}
+              ${b.status === 'PENDING' || b.status === 'CONFIRMED' ? `<button class="btn btn-grey" data-act="seats">Change seats</button><button class="btn ${b.checkedIn ? 'btn-grey' : 'btn-wine'}" data-act="checkin">${b.checkedIn ? 'Undo check-in' : 'Check in'}</button>` : ''}
+              <a class="btn btn-wa" target="_blank" rel="noopener" href="${esc(waLinkFor(b))}">${b.status === 'CONFIRMED' ? '📤 Send e-voucher (WhatsApp)' : 'WhatsApp customer'}</a>
+              ${b.status === 'CONFIRMED' ? `<a class="btn btn-grey" target="_blank" rel="noopener" href="/tiket?id=${encodeURIComponent(b.id)}&k=${encodeURIComponent(b.token)}&dl=1">⬇ Voucher image</a>` : ''}
+              <a class="btn btn-grey" target="_blank" rel="noopener" href="/tiket?id=${encodeURIComponent(b.id)}&k=${encodeURIComponent(b.token)}">View ticket</a>
+            </div>
+          </div>
+        </div>
+      </div>`).join('');
+    $$('.bk').forEach(el => {
+      const id = el.dataset.id, b = D.bookings.find(x => x.id === id);
+      el.querySelector('.bk-h').onclick = () => { el.classList.toggle('open'); el.classList.contains('open') ? openIds.add(id) : openIds.delete(id); loadReceipt(el); };
+      loadReceipt(el);
+      el.querySelectorAll('[data-st]').forEach(btn => btn.onclick = async () => {
+        const st = btn.dataset.st;
+        if ((st === 'REJECTED' || st === 'CANCELLED') && !confirm(`${st === 'REJECTED' ? 'Reject' : 'Cancel'} ${id}? Its seats (${b.seats.join(', ')}) will be released.`)) return;
+        // open the WhatsApp tab now (inside the click) so the browser doesn't block it
+        const w = st === 'CONFIRMED' ? window.open('about:blank', '_blank') : null;
+        try {
+          const nb = await api(`/api/admin/booking/${id}/status`, { status: st });
+          if (w) { w.location.href = waLinkFor(nb); }
+          await refresh();
+          toast(st === 'CONFIRMED' ? `${id} confirmed — WhatsApp opened with the e-voucher message. Just press Send.` : `${id} → ${LABEL[st]}`);
+        } catch (e) { if (w) w.close(); toast(e.message); }
+      });
+      const sb = el.querySelector('[data-act="seats"]');
+      if (sb) sb.onclick = async () => {
+        const v = prompt(`New ${b.pkg === 'VIP' ? 'table' : 'seat'} numbers for ${id} (${b.seats.length} needed), separated by commas:`, b.seats.join(', '));
+        if (v == null) return;
+        try { await api(`/api/admin/booking/${id}/seats`, { seats: v.split(/[\s,]+/) }); await refresh(); toast('Seats updated'); } catch (e) { toast(e.message); }
+      };
+      const cb = el.querySelector('[data-act="checkin"]');
+      if (cb) cb.onclick = async () => { try { await api(`/api/admin/booking/${id}/checkin`, { checked: !b.checkedIn }); await refresh(); } catch (e) { toast(e.message); } };
+      const n = el.querySelector('.aNote');
+      n.onchange = async () => { try { await api(`/api/admin/booking/${id}/note`, { note: n.value }); b.adminNote = n.value; toast('Note saved'); } catch (e) { toast(e.message); } };
+    });
+  }
+  const pdfMark = new Set();
+  function loadReceipt(el) {
+    if (!el.classList.contains('open')) return;
+    const img = el.querySelector('img[data-rc]'); if (!img || img.src) return;
+    const url = `/api/admin/receipt/${img.dataset.rc}`;
+    img.onerror = () => { img.replaceWith(Object.assign(document.createElement('a'), { href: url, target: '_blank', className: 'btn btn-grey', textContent: '📄 Open PDF receipt' })); };
+    img.onclick = () => { $('#lb img').src = url; $('#lb').classList.add('on'); };
+    img.src = url;
+  }
+
+  function renderMap() {
+    const seatOwner = {};
+    for (const b of D.bookings) if (b.status === 'PENDING' || b.status === 'CONFIRMED') for (const s of b.seats) seatOwner[s] = b;
+    let html = '';
+    for (const [pk, sections] of Object.entries(D.layout)) {
+      for (const sec of sections) {
+        html += `<div class="map-sec"><h3>${esc(sec.name)}</h3>`;
+        for (const row of sec.rows) {
+          html += '<div class="map-row">' + row.map(s => {
+            const b = seatOwner[s];
+            const cls = b ? (b.checkedIn ? 'IN' : b.status) : '';
+            return `<div class="st ${cls} ${pk === 'VIP' ? 'vipt' : ''}" ${b ? `data-go="${esc(b.id)}" title="${esc(b.name)}"` : ''}><b>${esc(s)}</b>${b ? `<small>${esc(b.id)}</small><small>${esc(b.name.split(' ')[0])}</small>` : ''}</div>`;
+          }).join('') + '</div>';
+        }
+        html += '</div>';
+      }
+    }
+    $('#map').innerHTML = html;
+    $$('#map [data-go]').forEach(el => el.onclick = () => {
+      const id = el.dataset.go; openIds.add(id); filter = 'ALL'; $('#search').value = id;
+      $$('#filters button').forEach(x => x.classList.toggle('on', x.dataset.f === 'ALL'));
+      $$('.tabs button')[0].click(); renderList();
+    });
+  }
+
+  function renderKitchen() {
+    const act = D.bookings.filter(b => b.status === 'PENDING' || b.status === 'CONFIRMED');
+    const tally = key => { const m = {}; act.forEach(b => b.guests.forEach(g => { m[g[key]] = (m[g[key]] || 0) + 1; })); return Object.entries(m).sort((a, b) => b[1] - a[1]); };
+    const tbl = (title, rows) => `<table><tr><th>${title}</th><th style="text-align:right">Qty</th></tr>${rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td class="n">${v}</td></tr>`).join('') || '<tr><td colspan="2" class="hint">Nothing yet</td></tr>'}<tr><td><b>Total</b></td><td class="n">${rows.reduce((s, r) => s + r[1], 0)}</td></tr></table>`;
+    $('#kitchen').innerHTML = tbl('Food', tally('food')) + tbl('Drinks', tally('drink'));
+  }
+
+  // ----- manual booking -----
+  function setupManual() {
+    $('#mPkg').innerHTML = Object.entries(INFO.packages).map(([k, p]) => `<option value="${k}">${esc(p.label)} — RM${p.price}/${esc(p.unit)}</option>`).join('');
+    const build = () => {
+      const pk = $('#mPkg').value, P = INFO.packages[pk];
+      $('#mQtyLabel').textContent = pk === 'VIP' ? 'Tables (5 people each)' : 'People';
+      const q = Math.max(1, Math.min(P.maxPerBooking, parseInt($('#mQty').value || '1', 10))); $('#mQty').max = P.maxPerBooking;
+      const n = pk === 'VIP' ? q * P.paxPerTable : q;
+      const prev = $$('#mGuests .mg').map(r => ({ f: r.querySelector('.f').value, d: r.querySelector('.d').value }));
+      const food = INFO.menu.food.map(x => `<option>${esc(x)}</option>`).join('');
+      const drink = Object.entries(INFO.menu.drinks).map(([g, l]) => `<optgroup label="${esc(g)}">${l.map(x => `<option>${esc(x)}</option>`).join('')}</optgroup>`).join('');
+      $('#mGuests').innerHTML = `<label class="label">Food & drink per guest ${n > 1 ? '<button type="button" class="btn btn-sm btn-grey" id="mCopy" style="margin-left:8px">Copy guest 1 to all</button>' : ''}</label>` +
+        Array.from({ length: n }, (_, i) => `<div class="row2 mg" style="margin-bottom:8px"><select class="input f"><option value="">Guest ${i + 1} — food</option>${food}</select><select class="input d"><option value="">Guest ${i + 1} — drink</option>${drink}</select></div>`).join('');
+      $$('#mGuests .mg').forEach((r, i) => { if (prev[i]) { r.querySelector('.f').value = prev[i].f; r.querySelector('.d').value = prev[i].d; } });
+      const c = $('#mCopy'); if (c) c.onclick = () => { const r = $$('#mGuests .mg'); r.forEach(x => { x.querySelector('.f').value = r[0].querySelector('.f').value; x.querySelector('.d').value = r[0].querySelector('.d').value; }); };
+    };
+    $('#mPkg').onchange = build; $('#mQty').oninput = build; build();
+    $('#mSave').onclick = async () => {
+      const pk = $('#mPkg').value;
+      const body = { name: $('#mName').value, phone: $('#mPhone').value, pkg: pk, qty: parseInt($('#mQty').value, 10),
+        guests: $$('#mGuests .mg').map(r => ({ food: r.querySelector('.f').value, drink: r.querySelector('.d').value })),
+        status: $('#mStatus').value, payRef: $('#mRef').value, note: $('#mNote').value };
+      const er = $('#mErr');
+      try {
+        const b = await api('/api/admin/manual', body);
+        er.classList.remove('on'); toast(`Created ${b.id} — seats ${b.seats.join(', ')}`);
+        ['#mName', '#mPhone', '#mRef', '#mNote'].forEach(s => $(s).value = ''); $('#mQty').value = 1; build();
+        await refresh();
+      } catch (e) { er.textContent = e.message; er.classList.add('on'); }
+    };
+  }
+
+  start().catch(() => {});
+})();
+</script>
+</body>
+</html>

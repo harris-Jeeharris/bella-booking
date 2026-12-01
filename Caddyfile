@@ -1,0 +1,8 @@
+# Replace the address below with your domain or the sslip.io address (see README)
+YOUR-ADDRESS-HERE {
+    encode gzip
+    request_body {
+        max_size 10MB
+    }
+    reverse_proxy 127.0.0.1:3000
+}

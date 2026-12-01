@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="ms">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Malam Santai Bersama Bella Astillah — Tempahan | Kopi Saigon X Nasi Kak Wok Jeeharris Ranau</title>
+<meta name="description" content="Tempah tempat untuk Malam Santai Bersama Bella Astillah, Isnin 7 Disember 2026, 6 petang di Kopi Saigon X Nasi Kak Wok Jeeharris, Ranau.">
+<meta property="og:title" content="Malam Santai Bersama Bella Astillah">
+<meta property="og:description" content="Isnin, 7 Disember 2026 • 6 petang • Kopi Saigon X Nasi Kak Wok Jeeharris, Ranau. Tempah sekarang — tempat terhad!">
+<meta property="og:image" content="/img/poster.jpg">
+<meta name="theme-color" content="#120708">
+<link rel="icon" href="/img/jeeharris-logo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Great+Vibes&family=Playfair+Display:wght@700;800&family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="wrap">
+    <img class="brand" src="/img/brand-logo.png" alt="Kopi Saigon Ranau X Nasi Jeeharris">
+    <nav>
+      <a href="#pakej">Pakej</a><a href="#menu">Menu</a><a href="#semak">Semak tempahan</a>
+      <a class="cta" href="#tempah">Tempah</a>
+    </nav>
+    <img class="jh" src="/img/jeeharris-logo.png" alt="Jeeharris Sdn Bhd">
+  </div>
+</header>
+
+<section class="hero">
+  <div class="wrap">
+    <div>
+      <h1>Malam Santai</h1>
+      <p class="bersama">BERSAMA</p>
+      <p class="star">BELLA ASTILLAH</p>
+      <div class="chips">
+        <span class="chip">📅 <span id="evDate">Isnin, 7 Disember 2026</span></span>
+        <span class="chip">🕕 <span id="evTime">Bermula 6 petang</span></span>
+        <span class="chip">📍 Ranau</span>
+      </div>
+      <p class="lead">Malam santai penuh lagu bersama Bella Astillah di Kopi Saigon X Nasi Kak Wok Jeeharris, Ranau. Semua pakej termasuk makanan &amp; minuman. Tempat terhad!</p>
+      <a class="btn btn-gold" href="#tempah">Tempah sekarang →</a>
+    </div>
+    <img class="hero-poster zoom" src="/img/poster.jpg" alt="Poster Malam Santai Bersama Bella Astillah">
+  </div>
+</section>
+
+<section class="block" id="pakej">
+  <div class="wrap">
+    <p class="eyebrow">Pakej Tempahan</p>
+    <h2 class="title">Pilih cara anda menikmati malam ini</h2>
+    <p class="sub">Semua pakej termasuk 1 set makanan dan 1 minuman setiap orang. Kekosongan dikemas kini secara langsung.</p>
+    <div class="pkgs" id="pkgCards"></div>
+  </div>
+</section>
+
+<section class="block" id="menu" style="padding-top:0">
+  <div class="wrap">
+    <p class="eyebrow">Menu Pakej</p>
+    <h2 class="title">Makanan &amp; minuman</h2>
+    <p class="sub">Setiap tetamu pilih <b>1 Nasi Kak Wok</b> dan <b>1 minuman</b> (Coffee Series atau Non-Coffee Series). Tekan gambar untuk besarkan.</p>
+    <div class="menu-grid">
+      <figure class="zoom-wrap"><img class="zoom" src="/img/menu-food.jpg" alt="Menu Nasi Kak Wok Jeeharris" loading="lazy"><figcaption>🍛 Nasi Kak Wok — 6 pilihan</figcaption></figure>
+      <figure class="zoom-wrap"><img class="zoom" src="/img/menu-drinks.jpg" alt="Menu minuman Kopi Saigon" loading="lazy"><figcaption>☕ Kopi Saigon — Coffee &amp; Non-Coffee Series</figcaption></figure>
+    </div>
+    <div class="note">Tiada pilihan frappe untuk pakej ini. Add-on (contoh: telur masin, extra rice, topping minuman) boleh dibeli berasingan di kaunter pada malam acara.</div>
+  </div>
+</section>
+
+<section class="block book" id="tempah">
+  <div class="wrap">
+    <p class="eyebrow">Borang Tempahan</p>
+    <h2 class="title">Tempah tempat anda</h2>
+    <p class="sub">3 langkah mudah: pilih pakej → isi maklumat &amp; menu → bayar dan muat naik resit. Nombor tempat duduk akan diberikan serta-merta.</p>
+
+    <div class="closed hidden" id="closedBox">
+      <h3 class="title" style="font-size:28px">Tempahan dalam talian telah ditutup</h3>
+      <p class="sub" style="margin:0 auto 18px">Untuk pertanyaan, sila hubungi kami melalui WhatsApp.</p>
+      <a class="btn btn-wa waLink" target="_blank" rel="noopener">WhatsApp kami</a>
+    </div>
+
+    <form class="card" id="bookForm" novalidate>
+      <div class="steps"><div data-s="1" class="on"><b>1</b><span>Pakej</span></div><div data-s="2"><b>2</b><span>Maklumat &amp; menu</span></div><div data-s="3"><b>3</b><span>Bayaran</span></div></div>
+
+      <!-- STEP 1 -->
+      <div class="step on" data-step="1">
+        <div class="auto-note">💺 <div>Tempat duduk <b>ditetapkan secara automatik oleh sistem</b> mengikut pakej, berdasarkan turutan tempahan (first come, first served). Pemilihan tempat duduk tidak tersedia. Tempahan berkumpulan akan diletakkan bersebelahan jika ada kekosongan.</div></div>
+        <span class="label">Pilihan pakej</span>
+        <div class="choose" id="pkgChoose"></div>
+        <div class="field">
+          <span class="label" id="qtyLabel">Jumlah orang</span>
+          <div class="qty"><button type="button" id="qMinus" aria-label="Kurang">−</button><output id="qOut">1</output><button type="button" id="qPlus" aria-label="Tambah">+</button></div>
+          <div class="hint" id="qtyHint"></div>
+        </div>
+        <div class="total"><div>Jumlah bayaran<small id="sumLine">—</small></div><b id="sumAmt">RM0</b></div>
+        <div class="navbtns"><span></span><button type="button" class="btn btn-wine" id="to2">Seterusnya →</button></div>
+      </div>
+
+      <!-- STEP 2 -->
+      <div class="step" data-step="2">
+        <div class="row2">
+          <div class="field"><label class="label" for="fName">Nama penuh</label><input class="input" id="fName" autocomplete="name" maxlength="80" placeholder="Contoh: Siti Aminah"></div>
+          <div class="field"><label class="label" for="fPhone">No. telefon (WhatsApp)</label><input class="input" id="fPhone" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="Contoh: 012-345 6789"></div>
+        </div>
+        <span class="label">Pilihan makanan &amp; minuman setiap tetamu</span>
+        <p class="hint" style="margin:0 0 10px">1 makanan + 1 minuman seorang. Nama tetamu tidak wajib.</p>
+        <div id="guestList"></div>
+        <div class="field"><label class="label" for="fNote">Catatan (tidak wajib)</label><textarea class="input" id="fNote" maxlength="300" placeholder="Contoh: kurang pedas, ada warga emas, dll."></textarea></div>
+        <div class="err" id="err2"></div>
+        <div class="navbtns"><button type="button" class="btn btn-ghost" data-back="1">← Kembali</button><button type="button" class="btn btn-wine" id="to3">Seterusnya →</button></div>
+      </div>
+
+      <!-- STEP 3 -->
+      <div class="step" data-step="3">
+        <div class="total" style="margin-top:0"><div>Sila bayar<small id="sumLine2">—</small></div><b id="sumAmt2">RM0</b></div>
+        <div class="pay">
+          <div>
+            <div class="qr"><img src="/img/duitnow-qr.png" alt="DuitNow QR Jeeharris Sdn Bhd"></div>
+            <a class="btn btn-ghost btn-sm" style="margin:10px auto 0;display:flex;width:max-content" href="/img/duitnow-qr.png" download="DuitNow-QR-Jeeharris.png">⬇ Simpan QR</a>
+          </div>
+          <div>
+            <ol class="paysteps">
+              <li>Imbas DuitNow QR <b>Jeeharris Sdn Bhd</b> menggunakan app bank atau e-wallet anda.<br><span class="hint">Guna telefon? Tekan “Simpan QR”, kemudian buka app bank → Scan → pilih gambar dari galeri.</span></li>
+              <li>Bayar jumlah yang tepat: <b id="sumAmt3">RM0</b>.</li>
+              <li>Ambil screenshot resit dan muat naik di bawah.</li>
+            </ol>
+            <div class="field" style="margin-top:18px">
+              <span class="label">Resit pembayaran</span>
+              <label class="drop" id="drop"><input type="file" id="fReceipt" accept="image/*,application/pdf" hidden>
+                <div class="big">📎 Tekan untuk muat naik resit</div><div class="hint">Gambar / screenshot (JPG, PNG) atau PDF</div>
+                <div id="recPrev"></div>
+              </label>
+            </div>
+            <div class="field"><label class="label" for="fRef">No. rujukan transaksi (tidak wajib)</label><input class="input" id="fRef" maxlength="60" placeholder="Contoh: 2026120712345678"></div>
+          </div>
+        </div>
+        <label class="check"><input type="checkbox" id="fAgree"><span>Saya faham tempat duduk akan diberikan secara automatik oleh sistem, dan tempahan hanya sah selepas pihak penganjur menyemak bayaran.</span></label>
+        <div class="err" id="err3"></div>
+        <div class="navbtns"><button type="button" class="btn btn-ghost" data-back="2">← Kembali</button><button type="submit" class="btn btn-gold" id="submitBtn">Hantar tempahan ✓</button></div>
+      </div>
+    </form>
+  </div>
+</section>
+
+<section class="block" id="semak">
+  <div class="wrap">
+    <p class="eyebrow">Sudah tempah?</p>
+    <h2 class="title">Semak tempahan &amp; nombor tempat duduk</h2>
+    <p class="sub">Masukkan ID tempahan (contoh: MSB-7K3Q) dan nombor telefon yang digunakan semasa tempahan.</p>
+    <form class="lookup" id="lookupForm">
+      <div><label class="label" for="lId">ID tempahan</label><input class="input" id="lId" placeholder="MSB-XXXX" maxlength="12" autocapitalize="characters"></div>
+      <div><label class="label" for="lPhone">No. telefon</label><input class="input" id="lPhone" type="tel" inputmode="tel" maxlength="20"></div>
+      <button class="btn btn-wine" type="submit">Semak</button>
+    </form>
+    <div class="err" id="errL"></div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <div>
+      <b style="color:#fff">Kopi Saigon X Nasi Kak Wok Jeeharris, Ranau</b><br>
+      Pertanyaan &amp; tempahan WhatsApp: <a class="waLink" style="color:var(--gold)" target="_blank" rel="noopener"><span class="waDisp">+60 12-804 9225</span></a>
+    </div>
+    <img src="/img/jeeharris-logo.png" alt="Jeeharris Sdn Bhd">
+  </div>
+</footer>
+
+<div class="lb" id="lb"><img alt=""></div>
+<script src="/book.js"></script>
+</body>
+</html>

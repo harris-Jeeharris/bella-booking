@@ -1,0 +1,14 @@
+[Unit]
+Description=Bella Astillah booking site
+After=network.target
+
+[Service]
+WorkingDirectory=/opt/bella
+ExecStart=/usr/bin/node /opt/bella/server.js
+Restart=always
+RestartSec=3
+User=bella
+EnvironmentFile=/opt/bella/.env
+
+[Install]
+WantedBy=multi-user.target
