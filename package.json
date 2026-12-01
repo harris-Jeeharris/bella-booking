@@ -1,0 +1,9 @@
+{
+  "name": "bella-booking",
+  "version": "1.0.0",
+  "description": "Malam Santai Bersama Bella Astillah — booking system (Kopi Saigon X Nasi Kak Wok Jeeharris, Ranau)",
+  "main": "server.js",
+  "private": true,
+  "engines": { "node": ">=22.5" },
+  "scripts": { "start": "node server.js" }
+}

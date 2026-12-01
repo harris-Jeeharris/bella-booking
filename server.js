@@ -1,0 +1,472 @@
+// Malam Santai Bersama Bella Astillah — booking system
+// Zero-dependency Node.js (v22.5+) app: built-in HTTP server + built-in SQLite.
+// Run:  ADMIN_PASSWORD=yourpassword node server.js
+
+'use strict';
+process.removeAllListeners('warning'); // hide the "SQLite is experimental" notice
+const http = require('node:http');
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const { DatabaseSync } = require('node:sqlite');
+const CFG = require('./config');
+
+// ---------- settings from environment ----------
+const PORT = parseInt(process.env.PORT || '3000', 10);
+const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(__dirname, 'data'));
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
+const TG_TOKEN = process.env.TELEGRAM_BOT_TOKEN || '';
+const TG_CHAT = process.env.TELEGRAM_CHAT_ID || '';
+const PUBLIC_URL = (process.env.PUBLIC_URL || '').replace(/\/$/, '');
+
+if (!ADMIN_PASSWORD || ADMIN_PASSWORD.length < 6) {
+  console.error('ERROR: set ADMIN_PASSWORD (at least 6 characters) before starting.');
+  process.exit(1);
+}
+fs.mkdirSync(DATA_DIR, { recursive: true });
+
+// ---------- database ----------
+const db = new DatabaseSync(path.join(DATA_DIR, 'bookings.db'));
+db.exec(`
+  PRAGMA journal_mode = WAL;
+  PRAGMA busy_timeout = 5000;
+  CREATE TABLE IF NOT EXISTS bookings (
+    id TEXT PRIMARY KEY,
+    token TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    name TEXT NOT NULL,
+    phone TEXT NOT NULL,
+    pkg TEXT NOT NULL,
+    qty INTEGER NOT NULL,
+    pax INTEGER NOT NULL,
+    amount INTEGER NOT NULL,
+    seats TEXT NOT NULL,
+    guests TEXT NOT NULL,
+    note TEXT DEFAULT '',
+    pay_ref TEXT DEFAULT '',
+    status TEXT NOT NULL,
+    source TEXT NOT NULL DEFAULT 'online',
+    admin_note TEXT DEFAULT '',
+    checked_in INTEGER NOT NULL DEFAULT 0,
+    has_receipt INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE TABLE IF NOT EXISTS receipts (
+    booking_id TEXT PRIMARY KEY,
+    mime TEXT NOT NULL,
+    data BLOB NOT NULL,
+    created_at TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS settings (k TEXT PRIMARY KEY, v TEXT);
+`);
+
+const getSetting = (k, d) => {
+  const r = db.prepare('SELECT v FROM settings WHERE k=?').get(k);
+  return r ? JSON.parse(r.v) : d;
+};
+const setSetting = (k, v) =>
+  db.prepare('INSERT INTO settings(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v').run(k, JSON.stringify(v));
+
+// secret for admin login cookies (kept in the data folder)
+const secretFile = path.join(DATA_DIR, '.secret');
+if (!fs.existsSync(secretFile)) fs.writeFileSync(secretFile, crypto.randomBytes(32).toString('hex'));
+const SECRET = fs.readFileSync(secretFile, 'utf8').trim() + '|' + ADMIN_PASSWORD;
+
+// ---------- seats ----------
+const ACTIVE = ['PENDING', 'CONFIRMED'];
+const pad = (n, w) => String(n).padStart(w, '0');
+
+function seatRows(pkgKey) {
+  const p = CFG.packages[pkgKey];
+  const width = pkgKey === 'VIP' ? 1 : 2;
+  return p.sections.map(s => ({
+    name: s.name,
+    rows: s.rows.map(([a, b]) => {
+      const r = [];
+      for (let i = a; i <= b; i++) r.push(p.seatPrefix + pad(i, width));
+      return r;
+    }),
+  }));
+}
+const ALL_SEATS = Object.fromEntries(Object.keys(CFG.packages).map(k => [k, seatRows(k).flatMap(s => s.rows.flat())]));
+
+function takenSeats(pkgKey, exceptId) {
+  const rows = db.prepare(`SELECT id, seats FROM bookings WHERE pkg=? AND status IN ('PENDING','CONFIRMED')`).all(pkgKey);
+  const set = new Set();
+  for (const r of rows) if (r.id !== exceptId) for (const s of JSON.parse(r.seats)) set.add(s);
+  return set;
+}
+
+// Automatic assignment: first come, first served, keeping a group together where possible.
+// 1) n free seats side by side in one row  2) side by side within one section
+// 3) side by side anywhere  4) the first n free seats in order.
+function allocate(pkgKey, n, taken) {
+  const free = s => !taken.has(s);
+  const windowIn = list => {
+    for (let i = 0; i + n <= list.length; i++) {
+      const w = list.slice(i, i + n);
+      if (w.every(free)) return w;
+    }
+    return null;
+  };
+  const sections = seatRows(pkgKey);
+  for (const sec of sections) for (const row of sec.rows) { const w = windowIn(row); if (w) return w; }
+  for (const sec of sections) { const w = windowIn(sec.rows.flat()); if (w) return w; }
+  const all = ALL_SEATS[pkgKey];
+  const w = windowIn(all); if (w) return w;
+  const left = all.filter(free);
+  return left.length >= n ? left.slice(0, n) : null;
+}
+
+function availability() {
+  const out = {};
+  for (const k of Object.keys(CFG.packages)) {
+    const total = ALL_SEATS[k].length;
+    const used = takenSeats(k).size;
+    out[k] = { total, left: total - used };
+  }
+  return out;
+}
+
+function bookingsOpen() {
+  const manual = getSetting('open', true);
+  const beforeClose = Date.now() < Date.parse(CFG.event.closesAt);
+  return { open: manual && beforeClose, manual, beforeClose };
+}
+
+// ---------- helpers ----------
+const now = () => new Date().toISOString();
+const ID_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+function newId() {
+  for (;;) {
+    let s = '';
+    for (let i = 0; i < 4; i++) s += ID_CHARS[crypto.randomInt(ID_CHARS.length)];
+    const id = `${CFG.idPrefix}-${s}`;
+    if (!db.prepare('SELECT 1 FROM bookings WHERE id=?').get(id)) return id;
+  }
+}
+const newToken = () => crypto.randomBytes(12).toString('base64url');
+
+function normPhone(p) {
+  let d = String(p || '').replace(/\D/g, '');
+  if (d.startsWith('0')) d = '6' + d;
+  if (!d.startsWith('6')) d = '60' + d;
+  return /^\d{10,13}$/.test(d) ? d : null;
+}
+const clean = (s, max) => String(s ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max);
+
+const FOOD = new Set(CFG.menu.food);
+const DRINKS = new Set(Object.values(CFG.menu.drinks).flat());
+
+function validateBooking(b, { needReceipt }) {
+  const pkg = String(b.pkg || '').toUpperCase();
+  const P = CFG.packages[pkg];
+  if (!P) return { error: 'Sila pilih pakej.' };
+  const qty = parseInt(b.qty, 10);
+  if (!(qty >= 1 && qty <= P.maxPerBooking)) return { error: `Jumlah untuk ${P.label} mestilah 1 hingga ${P.maxPerBooking}.` };
+  const name = clean(b.name, 80);
+  if (name.length < 2) return { error: 'Sila isi nama.' };
+  const phone = normPhone(b.phone);
+  if (!phone) return { error: 'Nombor telefon tidak sah.' };
+  const pax = pkg === 'VIP' ? qty * P.paxPerTable : qty;
+  const guests = Array.isArray(b.guests) ? b.guests.slice(0, pax) : [];
+  if (guests.length !== pax) return { error: 'Sila pilih makanan dan minuman untuk setiap tetamu.' };
+  for (let i = 0; i < pax; i++) {
+    const g = guests[i] || {};
+    if (!FOOD.has(g.food) || !DRINKS.has(g.drink)) return { error: `Sila lengkapkan pilihan makanan & minuman tetamu ${i + 1}.` };
+    guests[i] = { food: g.food, drink: g.drink, name: clean(g.name, 40) };
+  }
+  let receipt = null;
+  if (b.receipt && b.receipt.data) {
+    const mime = String(b.receipt.mime || '');
+    if (!['image/jpeg', 'image/png', 'image/webp', 'application/pdf'].includes(mime)) return { error: 'Resit mesti gambar (JPG/PNG) atau PDF.' };
+    const buf = Buffer.from(String(b.receipt.data), 'base64');
+    if (buf.length < 200) return { error: 'Fail resit tidak sah.' };
+    if (buf.length > 6 * 1024 * 1024) return { error: 'Fail resit terlalu besar (maksimum 6MB).' };
+    receipt = { mime, buf };
+  }
+  if (needReceipt && !receipt) return { error: 'Sila muat naik resit pembayaran.' };
+  return {
+    pkg, qty, pax, name, phone, guests, receipt,
+    amount: P.price * qty,
+    note: clean(b.note, 300),
+    payRef: clean(b.payRef, 60),
+  };
+}
+
+function createBooking(v, { status, source }) {
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const n = v.pkg === 'VIP' ? v.qty : v.pax;
+    const seats = allocate(v.pkg, n, takenSeats(v.pkg));
+    if (!seats) { db.exec('ROLLBACK'); return { error: `Maaf, ${CFG.packages[v.pkg].label} tidak mencukupi untuk jumlah ini. Sila kurangkan jumlah atau pilih pakej lain.` }; }
+    const id = newId(), token = newToken(), t = now();
+    db.prepare(`INSERT INTO bookings (id,token,created_at,updated_at,name,phone,pkg,qty,pax,amount,seats,guests,note,pay_ref,status,source,has_receipt)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+      .run(id, token, t, t, v.name, v.phone, v.pkg, v.qty, v.pax, v.amount, JSON.stringify(seats), JSON.stringify(v.guests),
+           v.note, v.payRef, status, source, v.receipt ? 1 : 0);
+    if (v.receipt) db.prepare('INSERT INTO receipts (booking_id,mime,data,created_at) VALUES (?,?,?,?)').run(id, v.receipt.mime, v.receipt.buf, t);
+    db.exec('COMMIT');
+    return { id, token, seats };
+  } catch (e) {
+    try { db.exec('ROLLBACK'); } catch {}
+    throw e;
+  }
+}
+
+function publicView(r) {
+  return {
+    id: r.id, name: r.name, phoneTail: r.phone.slice(-4), pkg: r.pkg, pkgLabel: CFG.packages[r.pkg].label,
+    qty: r.qty, pax: r.pax, amount: r.amount, seats: JSON.parse(r.seats), guests: JSON.parse(r.guests),
+    status: r.status, createdAt: r.created_at, checkedIn: !!r.checked_in,
+  };
+}
+function adminView(r) {
+  return { ...publicView(r), phone: r.phone, token: r.token, note: r.note, payRef: r.pay_ref, source: r.source,
+           adminNote: r.admin_note, hasReceipt: !!r.has_receipt, updatedAt: r.updated_at };
+}
+
+async function notifyTelegram(text) {
+  if (!TG_TOKEN || !TG_CHAT) return;
+  try {
+    await fetch(`https://api.telegram.org/bot${TG_TOKEN}/sendMessage`, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ chat_id: TG_CHAT, text, disable_web_page_preview: true }),
+    });
+  } catch (e) { console.error('Telegram failed:', e.message); }
+}
+
+// ---------- admin session ----------
+const sign = v => crypto.createHmac('sha256', SECRET).update(v).digest('base64url');
+function makeSession() {
+  const exp = Date.now() + 1000 * 60 * 60 * 24 * 14;
+  const v = `admin.${exp}`;
+  return `${v}.${sign(v)}`;
+}
+function isAdmin(req) {
+  const m = /(?:^|;\s*)msb_admin=([^;]+)/.exec(req.headers.cookie || '');
+  if (!m) return false;
+  const parts = m[1].split('.');
+  if (parts.length !== 3) return false;
+  const v = `${parts[0]}.${parts[1]}`;
+  const good = sign(v);
+  if (good.length !== parts[2].length || !crypto.timingSafeEqual(Buffer.from(good), Buffer.from(parts[2]))) return false;
+  return Number(parts[1]) > Date.now();
+}
+
+// ---------- rate limiting ----------
+const hits = new Map();
+function limited(req, key, max, windowMs) {
+  const ip = (req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
+  const k = key + '|' + ip, t = Date.now();
+  const arr = (hits.get(k) || []).filter(x => t - x < windowMs);
+  arr.push(t); hits.set(k, arr);
+  return arr.length > max;
+}
+setInterval(() => { const t = Date.now(); for (const [k, a] of hits) if (!a.some(x => t - x < 3600e3)) hits.delete(k); }, 600e3).unref();
+
+// ---------- http plumbing ----------
+const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
+  '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.webp': 'image/webp' };
+const PUB = path.join(__dirname, 'public');
+
+function send(res, code, body, headers = {}) {
+  res.writeHead(code, { 'x-content-type-options': 'nosniff', 'referrer-policy': 'same-origin', ...headers });
+  res.end(body);
+}
+const json = (res, code, obj) => send(res, code, JSON.stringify(obj), { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+
+function readBody(req, limit = 9 * 1024 * 1024) {
+  return new Promise((resolve, reject) => {
+    let size = 0; const chunks = [];
+    req.on('data', c => { size += c.length; if (size > limit) { reject(Object.assign(new Error('too big'), { code: 413 })); req.destroy(); } else chunks.push(c); });
+    req.on('end', () => { try { resolve(chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {}); } catch { reject(Object.assign(new Error('bad json'), { code: 400 })); } });
+    req.on('error', reject);
+  });
+}
+
+function serveStatic(res, rel) {
+  const file = path.normalize(path.join(PUB, rel));
+  if (!file.startsWith(PUB + path.sep)) return send(res, 404, 'Not found');
+  fs.stat(file, (err, st) => {
+    if (err || !st.isFile()) return send(res, 404, 'Not found');
+    const ext = path.extname(file).toLowerCase();
+    const isHtml = ext === '.html';
+    res.writeHead(200, { 'content-type': MIME[ext] || 'application/octet-stream', 'x-content-type-options': 'nosniff',
+      'cache-control': isHtml ? 'no-cache' : 'public, max-age=3600' });
+    fs.createReadStream(file).pipe(res);
+  });
+}
+
+const csvCell = v => { if (v && v.raw) return v.raw; const s = String(v ?? ''); return /[",\n]/.test(s) || /^[=+\-@]/.test(s) ? `"${(/^[=+\-@]/.test(s) ? "'" : '') + s.replace(/"/g, '""')}"` : s; };
+
+// ---------- routes ----------
+async function handle(req, res) {
+  const url = new URL(req.url, 'http://x');
+  const p = url.pathname;
+  const M = req.method;
+
+  // pages
+  if (M === 'GET' && (p === '/' || p === '/index.html')) return serveStatic(res, 'index.html');
+  if (M === 'GET' && p === '/tiket') return serveStatic(res, 'tiket.html');
+  if (M === 'GET' && p === '/admin') return serveStatic(res, 'admin.html');
+  if (M === 'GET' && !p.startsWith('/api/')) return serveStatic(res, p.slice(1));
+
+  // ----- public API -----
+  if (M === 'GET' && p === '/api/info') {
+    const pk = {};
+    for (const [k, v] of Object.entries(CFG.packages)) pk[k] = { label: v.label, price: v.price, unit: v.unit, perks: v.perks, maxPerBooking: v.maxPerBooking, paxPerTable: v.paxPerTable || 1 };
+    return json(res, 200, { event: CFG.event, whatsapp: CFG.whatsapp, whatsappDisplay: CFG.whatsappDisplay, packages: pk,
+      menu: CFG.menu, availability: availability(), open: bookingsOpen().open });
+  }
+
+  if (M === 'POST' && p === '/api/book') {
+    if (limited(req, 'book', 8, 15 * 60e3)) return json(res, 429, { error: 'Terlalu banyak cubaan. Sila cuba lagi sebentar.' });
+    if (!bookingsOpen().open) return json(res, 403, { error: 'Tempahan telah ditutup. Sila hubungi kami melalui WhatsApp.' });
+    const b = await readBody(req);
+    if (!b.agree) return json(res, 400, { error: 'Sila tandakan pengesahan di bahagian bawah.' });
+    const v = validateBooking(b, { needReceipt: true });
+    if (v.error) return json(res, 400, v);
+    const r = createBooking(v, { status: 'PENDING', source: 'online' });
+    if (r.error) return json(res, 409, r);
+    const P = CFG.packages[v.pkg];
+    notifyTelegram(`🆕 Tempahan baru ${r.id}\n${v.name} (${v.phone})\n${P.label} × ${v.qty} = RM${v.amount}\nSeat: ${r.seats.join(', ')}\nStatus: menunggu semakan resit${PUBLIC_URL ? `\n${PUBLIC_URL}/admin` : ''}`);
+    return json(res, 200, { id: r.id, token: r.token, seats: r.seats });
+  }
+
+  if (M === 'GET' && p === '/api/ticket') {
+    const r = db.prepare('SELECT * FROM bookings WHERE id=?').get(String(url.searchParams.get('id') || '').toUpperCase());
+    const k = String(url.searchParams.get('k') || '');
+    if (!r || r.token.length !== k.length || !crypto.timingSafeEqual(Buffer.from(r.token), Buffer.from(k))) return json(res, 404, { error: 'Tempahan tidak dijumpai.' });
+    return json(res, 200, publicView(r));
+  }
+
+  if (M === 'POST' && p === '/api/lookup') {
+    if (limited(req, 'lookup', 15, 15 * 60e3)) return json(res, 429, { error: 'Terlalu banyak cubaan. Sila cuba lagi sebentar.' });
+    const b = await readBody(req, 4096);
+    const id = String(b.id || '').trim().toUpperCase();
+    const phone = normPhone(b.phone);
+    const r = db.prepare('SELECT id, token, phone FROM bookings WHERE id=?').get(id);
+    if (!r || !phone || r.phone !== phone) return json(res, 404, { error: 'Tiada tempahan dengan ID dan nombor telefon ini.' });
+    return json(res, 200, { id: r.id, token: r.token });
+  }
+
+  // ----- admin API -----
+  if (M === 'POST' && p === '/api/admin/login') {
+    if (limited(req, 'login', 10, 15 * 60e3)) return json(res, 429, { error: 'Too many attempts. Try again in 15 minutes.' });
+    const b = await readBody(req, 4096);
+    const a = Buffer.from(String(b.password || '')), e = Buffer.from(ADMIN_PASSWORD);
+    if (a.length !== e.length || !crypto.timingSafeEqual(a, e)) return json(res, 401, { error: 'Wrong password.' });
+    const secure = (req.headers['x-forwarded-proto'] === 'https' || PUBLIC_URL.startsWith('https')) ? '; Secure' : '';
+    return send(res, 200, '{"ok":true}', { 'content-type': 'application/json', 'set-cookie': `msb_admin=${makeSession()}; HttpOnly; SameSite=Strict; Path=/; Max-Age=1209600${secure}` });
+  }
+  if (p.startsWith('/api/admin/')) {
+    if (!isAdmin(req)) return json(res, 401, { error: 'Please log in.' });
+    if (M === 'POST' && (req.headers['content-type'] || '').indexOf('application/json') !== 0) return json(res, 400, { error: 'Bad request' });
+
+    if (M === 'POST' && p === '/api/admin/logout')
+      return send(res, 200, '{"ok":true}', { 'content-type': 'application/json', 'set-cookie': 'msb_admin=; Path=/; Max-Age=0' });
+
+    if (M === 'GET' && p === '/api/admin/bookings') {
+      const rows = db.prepare('SELECT * FROM bookings ORDER BY created_at DESC').all().map(adminView);
+      const layout = Object.fromEntries(Object.keys(CFG.packages).map(k => [k, seatRows(k)]));
+      return json(res, 200, { bookings: rows, availability: availability(), open: bookingsOpen(), layout, closesAt: CFG.event.closesAt });
+    }
+
+    let m = /^\/api\/admin\/receipt\/([A-Z0-9-]+)$/.exec(p);
+    if (M === 'GET' && m) {
+      const r = db.prepare('SELECT mime, data FROM receipts WHERE booking_id=?').get(m[1]);
+      if (!r) return send(res, 404, 'No receipt');
+      return send(res, 200, Buffer.from(r.data), { 'content-type': r.mime, 'content-security-policy': "sandbox; default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'", 'cache-control': 'private, max-age=600', 'content-disposition': `inline; filename="${m[1]}${r.mime === 'application/pdf' ? '.pdf' : '.jpg'}"` });
+    }
+
+    m = /^\/api\/admin\/booking\/([A-Z0-9-]+)\/(status|seats|checkin|note)$/.exec(p);
+    if (M === 'POST' && m) {
+      const [, id, action] = m;
+      const b = await readBody(req, 8192);
+      const r = db.prepare('SELECT * FROM bookings WHERE id=?').get(id);
+      if (!r) return json(res, 404, { error: 'Booking not found.' });
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        if (action === 'status') {
+          const st = String(b.status || '');
+          if (!['PENDING', 'CONFIRMED', 'REJECTED', 'CANCELLED'].includes(st)) throw new Error('Unknown status.');
+          let seats = JSON.parse(r.seats);
+          if (ACTIVE.includes(st) && !ACTIVE.includes(r.status)) {
+            // re-activating: keep old seats if still free, otherwise assign new ones
+            const taken = takenSeats(r.pkg, r.id);
+            if (seats.some(s => taken.has(s))) {
+              seats = allocate(r.pkg, seats.length, taken);
+              if (!seats) throw new Error('Not enough free seats left to re-activate this booking.');
+            }
+          }
+          db.prepare('UPDATE bookings SET status=?, seats=?, updated_at=? WHERE id=?').run(st, JSON.stringify(seats), now(), id);
+        } else if (action === 'seats') {
+          const want = [...new Set((Array.isArray(b.seats) ? b.seats : []).map(s => String(s).trim().toUpperCase()).filter(Boolean))];
+          const valid = new Set(ALL_SEATS[r.pkg]);
+          const fixed = want.map(s => { // accept "S1" as "S01"
+            const mm = /^([A-Z])(\d+)$/.exec(s); if (!mm) return s;
+            return mm[1] + (r.pkg === 'VIP' ? String(+mm[2]) : pad(+mm[2], 2));
+          });
+          const need = JSON.parse(r.seats).length;
+          if (fixed.length !== need) throw new Error(`This booking needs exactly ${need} seat(s).`);
+          const bad = fixed.filter(s => !valid.has(s));
+          if (bad.length) throw new Error(`Not a ${CFG.packages[r.pkg].label} seat: ${bad.join(', ')}`);
+          const taken = takenSeats(r.pkg, r.id);
+          const clash = fixed.filter(s => taken.has(s));
+          if (clash.length && ACTIVE.includes(r.status)) throw new Error(`Already taken: ${clash.join(', ')}`);
+          db.prepare('UPDATE bookings SET seats=?, updated_at=? WHERE id=?').run(JSON.stringify(fixed), now(), id);
+        } else if (action === 'checkin') {
+          db.prepare('UPDATE bookings SET checked_in=?, updated_at=? WHERE id=?').run(b.checked ? 1 : 0, now(), id);
+        } else if (action === 'note') {
+          db.prepare('UPDATE bookings SET admin_note=?, updated_at=? WHERE id=?').run(clean(b.note, 500), now(), id);
+        }
+        db.exec('COMMIT');
+      } catch (e) {
+        try { db.exec('ROLLBACK'); } catch {}
+        return json(res, 400, { error: e.message });
+      }
+      return json(res, 200, adminView(db.prepare('SELECT * FROM bookings WHERE id=?').get(id)));
+    }
+
+    if (M === 'POST' && p === '/api/admin/manual') {
+      const b = await readBody(req);
+      const v = validateBooking(b, { needReceipt: false });
+      if (v.error) return json(res, 400, v);
+      const st = b.status === 'PENDING' ? 'PENDING' : 'CONFIRMED';
+      const r = createBooking(v, { status: st, source: 'manual' });
+      if (r.error) return json(res, 409, r);
+      return json(res, 200, adminView(db.prepare('SELECT * FROM bookings WHERE id=?').get(r.id)));
+    }
+
+    if (M === 'POST' && p === '/api/admin/settings') {
+      const b = await readBody(req, 4096);
+      if (typeof b.open === 'boolean') setSetting('open', b.open);
+      return json(res, 200, { open: bookingsOpen() });
+    }
+
+    if (M === 'GET' && p === '/api/admin/export.csv') {
+      const rows = db.prepare('SELECT * FROM bookings ORDER BY created_at').all();
+      const head = ['Booking ID', 'Created (MYT)', 'Status', 'Checked in', 'Name', 'Phone', 'Package', 'Qty', 'Pax', 'Amount (RM)', 'Seats', 'Food & drinks', 'Payment ref', 'Customer note', 'Admin note', 'Source'];
+      const lines = [head.join(',')];
+      for (const r of rows) {
+        const g = JSON.parse(r.guests).map((x, i) => `${i + 1}. ${x.food} + ${x.drink}`).join(' | ');
+        const t = new Date(r.created_at).toLocaleString('en-GB', { timeZone: 'Asia/Kuala_Lumpur' });
+        lines.push([r.id, t, r.status, r.checked_in ? 'YES' : '', r.name, { raw: `="+${r.phone}"` }, CFG.packages[r.pkg].label, r.qty, r.pax, r.amount,
+          JSON.parse(r.seats).join(' '), g, r.pay_ref, r.note, r.admin_note, r.source].map(csvCell).join(','));
+      }
+      return send(res, 200, '﻿' + lines.join('\r\n'), { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': 'attachment; filename="bella-bookings.csv"', 'cache-control': 'no-store' });
+    }
+  }
+
+  return json(res, 404, { error: 'Not found' });
+}
+
+http.createServer((req, res) => {
+  handle(req, res).catch(e => {
+    const code = e.code === 413 ? 413 : e.code === 400 ? 400 : 500;
+    if (code === 500) console.error(e);
+    if (!res.headersSent) json(res, code, { error: code === 413 ? 'Fail terlalu besar.' : code === 400 ? 'Permintaan tidak sah.' : 'Ralat sistem. Sila cuba lagi.' });
+    else res.end();
+  });
+}).listen(PORT, () => console.log(`Bella booking running on http://localhost:${PORT}  (data: ${DATA_DIR})`));
