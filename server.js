@@ -128,6 +128,13 @@ function availability() {
   return out;
 }
 
+// What customers may see: only whether a package is sold out and how many they can book at once.
+function publicAvailability() {
+  const a = availability(), out = {};
+  for (const [k, v] of Object.entries(a)) out[k] = { soldOut: v.left <= 0, maxQty: Math.max(0, Math.min(CFG.packages[k].maxPerBooking, v.left)) };
+  return out;
+}
+
 function bookingsOpen() {
   const manual = getSetting('open', true);
   const beforeClose = Date.now() < Date.parse(CFG.event.closesAt);
@@ -317,7 +324,7 @@ async function handle(req, res) {
     const pk = {};
     for (const [k, v] of Object.entries(CFG.packages)) pk[k] = { label: v.label, price: v.price, unit: v.unit, perks: v.perks, maxPerBooking: v.maxPerBooking, paxPerTable: v.paxPerTable || 1 };
     return json(res, 200, { event: CFG.event, whatsapp: CFG.whatsapp, whatsappDisplay: CFG.whatsappDisplay, packages: pk,
-      menu: CFG.menu, availability: availability(), open: bookingsOpen().open });
+      menu: CFG.menu, availability: publicAvailability(), open: bookingsOpen().open });
   }
 
   if (M === 'POST' && p === '/api/book') {

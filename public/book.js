@@ -25,24 +25,19 @@
     renderChoose();
     if (!I.open) { $('#bookForm').classList.add('hidden'); $('#closedBox').classList.remove('hidden'); }
   }
-  const pkgLeftText = (k, a) => k === 'VIP' ? `${a.left} daripada ${a.total} meja tinggal` : `${a.left} daripada ${a.total} kerusi tinggal`;
 
   function renderCards() {
     const I = st.info;
     $('#pkgCards').innerHTML = Object.entries(I.packages).map(([k, p]) => {
       const a = I.availability[k];
-      const pct = Math.round(100 * (a.total - a.left) / a.total);
-      const low = a.left > 0 && a.left <= (k === 'VIP' ? 1 : 8);
       return `<div class="pkg ${k === 'VIP' ? 'vip' : ''}">
         ${k === 'VIP' ? '<span class="ribbon">TERHAD 4 MEJA</span>' : ''}
         <p class="name">${esc(p.label)}</p>
         <div class="price">RM${p.price} <small>/ ${esc(p.unit)}</small></div>
         <ul>${p.perks.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
         <div class="spacer"></div>
-        <div class="meter"><i style="width:${pct}%"></i></div>
-        <div class="left ${low ? 'low' : ''}">${low ? '🔥 ' : ''}${pkgLeftText(k, a)}</div>
         <a href="#tempah" class="btn ${k === 'VIP' ? 'btn-gold' : 'btn-wine'}" data-pick="${k}">Pilih ${esc(p.label)}</a>
-        ${a.left <= 0 ? '<div class="soldout">HABIS DITEMPAH</div>' : ''}
+        ${a.soldOut ? '<div class="soldout">HABIS DITEMPAH</div>' : ''}
       </div>`;
     }).join('');
     $$('[data-pick]').forEach(b => b.addEventListener('click', () => { pick(b.dataset.pick); go(1); }));
@@ -52,9 +47,9 @@
     const I = st.info;
     $('#pkgChoose').innerHTML = Object.entries(I.packages).map(([k, p]) => {
       const a = I.availability[k];
-      return `<button type="button" class="opt ${st.pkg === k ? 'sel' : ''}" data-k="${k}" ${a.left <= 0 ? 'disabled' : ''}>
+      return `<button type="button" class="opt ${st.pkg === k ? 'sel' : ''}" data-k="${k}" ${a.soldOut ? 'disabled' : ''}>
         <strong>${esc(p.label)}</strong><span>RM${p.price} / ${esc(p.unit)}</span>
-        <em>${a.left <= 0 ? 'Habis' : pkgLeftText(k, a)}</em></button>`;
+        ${a.soldOut ? '<em>Habis ditempah</em>' : ''}</button>`;
     }).join('');
     $$('#pkgChoose .opt').forEach(b => b.addEventListener('click', () => pick(b.dataset.k)));
     updateQty();
@@ -62,11 +57,10 @@
 
   function maxQty() {
     if (!st.pkg) return 1;
-    const p = st.info.packages[st.pkg], a = st.info.availability[st.pkg];
-    return Math.max(1, Math.min(p.maxPerBooking, a.left));
+    return Math.max(1, st.info.availability[st.pkg].maxQty);
   }
   function pick(k) {
-    if (st.info.availability[k].left <= 0) return;
+    if (st.info.availability[k].soldOut) return;
     st.pkg = k; st.qty = 1;
     $$('#pkgChoose .opt').forEach(b => b.classList.toggle('sel', b.dataset.k === k));
     updateQty();
@@ -209,6 +203,6 @@
 
   load().catch(() => { $('#pkgCards').innerHTML = '<p>Gagal memuatkan. Sila muat semula halaman.</p>'; });
   setInterval(async () => { // keep seat counts live
-    try { const i = await (await fetch('/api/info', { cache: 'no-store' })).json(); st.info.availability = i.availability; renderCards(); $$('#pkgChoose .opt').forEach(b => { const a = i.availability[b.dataset.k]; b.querySelector('em').textContent = a.left <= 0 ? 'Habis' : pkgLeftText(b.dataset.k, a); b.disabled = a.left <= 0; }); updateQty(); } catch {}
+    try { const i = await (await fetch('/api/info', { cache: 'no-store' })).json(); st.info.availability = i.availability; renderCards(); renderChoose(); } catch {}
   }, 30000);
 })();
