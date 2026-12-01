@@ -58,7 +58,24 @@ db.exec(`
     created_at TEXT NOT NULL
   );
   CREATE TABLE IF NOT EXISTS settings (k TEXT PRIMARY KEY, v TEXT);
+  CREATE TABLE IF NOT EXISTS topups (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    booking_id TEXT NOT NULL,
+    amount INTEGER NOT NULL,
+    mime TEXT NOT NULL,
+    data BLOB NOT NULL,
+    created_at TEXT NOT NULL
+  );
 `);
+// upgrades: remember how much has actually been paid, and every package change
+{
+  const cols = db.prepare('PRAGMA table_info(bookings)').all().map(c => c.name);
+  if (!cols.includes('paid')) {
+    db.exec('ALTER TABLE bookings ADD COLUMN paid INTEGER NOT NULL DEFAULT 0');
+    db.exec("UPDATE bookings SET paid = amount WHERE status = 'CONFIRMED'");
+  }
+  if (!cols.includes('history')) db.exec("ALTER TABLE bookings ADD COLUMN history TEXT NOT NULL DEFAULT '[]'");
+}
 
 const getSetting = (k, d) => {
   const r = db.prepare('SELECT v FROM settings WHERE k=?').get(k);
@@ -165,16 +182,13 @@ const clean = (s, max) => String(s ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ')
 const FOOD = new Set(CFG.menu.food);
 const DRINKS = new Set(Object.values(CFG.menu.drinks).flat());
 
-function validateBooking(b, { needReceipt }) {
+// package, quantity and each guest's food & drink
+function validateChoice(b) {
   const pkg = String(b.pkg || '').toUpperCase();
   const P = CFG.packages[pkg];
   if (!P) return { error: 'Sila pilih pakej.' };
   const qty = parseInt(b.qty, 10);
   if (!(qty >= 1 && qty <= P.maxPerBooking)) return { error: `Jumlah untuk ${P.label} mestilah 1 hingga ${P.maxPerBooking}.` };
-  const name = clean(b.name, 80);
-  if (name.length < 2) return { error: 'Sila isi nama.' };
-  const phone = normPhone(b.phone);
-  if (!phone) return { error: 'Nombor telefon tidak sah.' };
   const pax = pkg === 'VIP' ? qty * P.paxPerTable : qty;
   const guests = Array.isArray(b.guests) ? b.guests.slice(0, pax) : [];
   if (guests.length !== pax) return { error: 'Sila pilih makanan dan minuman untuk setiap tetamu.' };
@@ -183,19 +197,32 @@ function validateBooking(b, { needReceipt }) {
     if (!FOOD.has(g.food) || !DRINKS.has(g.drink)) return { error: `Sila lengkapkan pilihan makanan & minuman tetamu ${i + 1}.` };
     guests[i] = { food: g.food, drink: g.drink, name: clean(g.name, 40) };
   }
-  let receipt = null;
-  if (b.receipt && b.receipt.data) {
-    const mime = String(b.receipt.mime || '');
-    if (!['image/jpeg', 'image/png', 'image/webp', 'application/pdf'].includes(mime)) return { error: 'Resit mesti gambar (JPG/PNG) atau PDF.' };
-    const buf = Buffer.from(String(b.receipt.data), 'base64');
-    if (buf.length < 200) return { error: 'Fail resit tidak sah.' };
-    if (buf.length > 6 * 1024 * 1024) return { error: 'Fail resit terlalu besar (maksimum 6MB).' };
-    receipt = { mime, buf };
-  }
+  return { pkg, qty, pax, guests, amount: P.price * qty };
+}
+
+function parseReceipt(rc) {
+  if (!rc || !rc.data) return { receipt: null };
+  const mime = String(rc.mime || '');
+  if (!['image/jpeg', 'image/png', 'image/webp', 'application/pdf'].includes(mime)) return { error: 'Resit mesti gambar (JPG/PNG) atau PDF.' };
+  const buf = Buffer.from(String(rc.data), 'base64');
+  if (buf.length < 200) return { error: 'Fail resit tidak sah.' };
+  if (buf.length > 6 * 1024 * 1024) return { error: 'Fail resit terlalu besar (maksimum 6MB).' };
+  return { receipt: { mime, buf } };
+}
+
+function validateBooking(b, { needReceipt }) {
+  const c = validateChoice(b);
+  if (c.error) return c;
+  const name = clean(b.name, 80);
+  if (name.length < 2) return { error: 'Sila isi nama.' };
+  const phone = normPhone(b.phone);
+  if (!phone) return { error: 'Nombor telefon tidak sah.' };
+  const rc = parseReceipt(b.receipt);
+  if (rc.error) return rc;
+  const receipt = rc.receipt;
   if (needReceipt && !receipt) return { error: 'Sila muat naik resit pembayaran.' };
   return {
-    pkg, qty, pax, name, phone, guests, receipt,
-    amount: P.price * qty,
+    ...c, name, phone, receipt,
     note: clean(b.note, 300),
     payRef: clean(b.payRef, 60),
   };
@@ -208,10 +235,10 @@ function createBooking(v, { status, source }) {
     const seats = allocate(v.pkg, n, takenSeats(v.pkg));
     if (!seats) { db.exec('ROLLBACK'); return { error: `Maaf, tempat ${CFG.packages[v.pkg].label} tidak mencukupi untuk jumlah ini. Sila kurangkan jumlah atau pilih pakej lain.` }; }
     const id = newId(), token = newToken(), t = now();
-    db.prepare(`INSERT INTO bookings (id,token,created_at,updated_at,name,phone,pkg,qty,pax,amount,seats,guests,note,pay_ref,status,source,has_receipt)
-                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+    db.prepare(`INSERT INTO bookings (id,token,created_at,updated_at,name,phone,pkg,qty,pax,amount,seats,guests,note,pay_ref,status,source,has_receipt,paid)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
       .run(id, token, t, t, v.name, v.phone, v.pkg, v.qty, v.pax, v.amount, JSON.stringify(seats), JSON.stringify(v.guests),
-           v.note, v.payRef, status, source, v.receipt ? 1 : 0);
+           v.note, v.payRef, status, source, v.receipt ? 1 : 0, status === 'CONFIRMED' ? v.amount : 0);
     if (v.receipt) db.prepare('INSERT INTO receipts (booking_id,mime,data,created_at) VALUES (?,?,?,?)').run(id, v.receipt.mime, v.receipt.buf, t);
     db.exec('COMMIT');
     return { id, token, seats };
@@ -221,16 +248,54 @@ function createBooking(v, { status, source }) {
   }
 }
 
+// Move a booking to another package (upgrade, downgrade or more/fewer people).
+// Old seats are released and new ones assigned in one step, so nobody else can grab them in between.
+function changePackage(r, c, { status, paid, by, topup, preferSeats }) {
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const n = c.pkg === 'VIP' ? c.qty : c.pax;
+    const taken = takenSeats(c.pkg, r.id);
+    const cur = JSON.parse(r.seats);
+    const free = list => list && list.length === n && list.every(s => ALL_SEATS[c.pkg].includes(s) && !taken.has(s));
+    let seats = free(preferSeats) ? preferSeats : free(cur) && c.pkg === r.pkg ? cur : allocate(c.pkg, n, taken);
+    if (!seats) {
+      db.exec('ROLLBACK');
+      return { error: `Maaf, tempat ${CFG.packages[c.pkg].label} tidak mencukupi untuk perubahan ini. Sila pilih jumlah atau pakej lain.` };
+    }
+    const t = now();
+    const hist = JSON.parse(r.history || '[]');
+    hist.push({ at: t, by, from: { pkg: r.pkg, qty: r.qty, pax: r.pax, amount: r.amount, seats: cur, guests: JSON.parse(r.guests), status: r.status },
+                to: { pkg: c.pkg, qty: c.qty, amount: c.amount, seats } });
+    db.prepare('UPDATE bookings SET pkg=?, qty=?, pax=?, amount=?, seats=?, guests=?, status=?, paid=?, history=?, updated_at=? WHERE id=?')
+      .run(c.pkg, c.qty, c.pax, c.amount, JSON.stringify(seats), JSON.stringify(c.guests), status, paid, JSON.stringify(hist), t, r.id);
+    if (topup) db.prepare('INSERT INTO topups (booking_id,amount,mime,data,created_at) VALUES (?,?,?,?,?)').run(r.id, topup.amount, topup.mime, topup.buf, t);
+    db.exec('COMMIT');
+    return { seats };
+  } catch (e) {
+    try { db.exec('ROLLBACK'); } catch {}
+    throw e;
+  }
+}
+
 function publicView(r) {
+  const hist = JSON.parse(r.history || '[]');
   return {
     id: r.id, name: r.name, phoneTail: r.phone.slice(-4), pkg: r.pkg, pkgLabel: CFG.packages[r.pkg].label,
-    qty: r.qty, pax: r.pax, amount: r.amount, seats: JSON.parse(r.seats), guests: JSON.parse(r.guests),
+    qty: r.qty, pax: r.pax, amount: r.amount, paid: r.paid, balance: r.amount - r.paid,
+    seats: JSON.parse(r.seats), guests: JSON.parse(r.guests),
     status: r.status, createdAt: r.created_at, checkedIn: !!r.checked_in,
+    changed: hist.length > 0,
+    upgradeFrom: hist.length ? { pkgLabel: CFG.packages[hist[hist.length - 1].from.pkg].label, qty: hist[hist.length - 1].from.qty } : null,
   };
 }
 function adminView(r) {
+  const topups = db.prepare('SELECT id, amount, mime, created_at FROM topups WHERE booking_id=? ORDER BY id').all(r.id)
+    .map(x => ({ id: x.id, amount: x.amount, isPdf: x.mime === 'application/pdf', at: x.created_at }));
+  const history = JSON.parse(r.history || '[]').map(h => ({ at: h.at, by: h.by,
+    from: `${CFG.packages[h.from.pkg].label} × ${h.from.qty} (${h.from.seats.join(', ')}) RM${h.from.amount}`,
+    to: `${CFG.packages[h.to.pkg].label} × ${h.to.qty} (${h.to.seats.join(', ')}) RM${h.to.amount}` }));
   return { ...publicView(r), phone: r.phone, token: r.token, note: r.note, payRef: r.pay_ref, source: r.source,
-           adminNote: r.admin_note, hasReceipt: !!r.has_receipt, updatedAt: r.updated_at };
+           adminNote: r.admin_note, hasReceipt: !!r.has_receipt, updatedAt: r.updated_at, topups, history };
 }
 
 async function notifyTelegram(text) {
@@ -359,6 +424,28 @@ async function handle(req, res) {
     return json(res, 200, { id: r.id, token: r.token });
   }
 
+  if (M === 'POST' && p === '/api/upgrade') {
+    if (limited(req, 'upgrade', 8, 15 * 60e3)) return json(res, 429, { error: 'Terlalu banyak cubaan. Sila cuba lagi sebentar.' });
+    if (!bookingsOpen().open) return json(res, 403, { error: 'Tempahan dalam talian telah ditutup. Sila hubungi kami melalui WhatsApp untuk naik taraf.' });
+    const b = await readBody(req);
+    const r = db.prepare('SELECT * FROM bookings WHERE id=?').get(String(b.id || '').toUpperCase());
+    const k = String(b.k || '');
+    if (!r || r.token.length !== k.length || !crypto.timingSafeEqual(Buffer.from(r.token), Buffer.from(k))) return json(res, 404, { error: 'Tempahan tidak dijumpai.' });
+    if (r.status !== 'CONFIRMED') return json(res, 400, { error: 'Naik taraf hanya boleh dibuat selepas bayaran asal disahkan. Sila hubungi kami melalui WhatsApp.' });
+    const c = validateChoice(b);
+    if (c.error) return json(res, 400, c);
+    if (c.amount <= r.paid) return json(res, 400, { error: `Pakej baharu mestilah melebihi jumlah yang telah dibayar (RM${r.paid}). Untuk perubahan lain, sila hubungi kami melalui WhatsApp.` });
+    const rc = parseReceipt(b.receipt);
+    if (rc.error) return json(res, 400, rc);
+    if (!rc.receipt) return json(res, 400, { error: 'Sila muat naik resit bayaran baki.' });
+    const balance = c.amount - r.paid;
+    const out = changePackage(r, c, { status: 'PENDING', paid: r.paid, by: 'customer', topup: { amount: balance, ...rc.receipt } });
+    if (out.error) return json(res, 409, out);
+    const P0 = CFG.packages[r.pkg], P1 = CFG.packages[c.pkg];
+    notifyTelegram(`⬆️ Naik taraf ${r.id}\n${r.name} (${r.phone})\n${P0.label} × ${r.qty} → ${P1.label} × ${c.qty}\nBaki dibayar: RM${balance}\nSeat baru: ${out.seats.join(', ')}\nStatus: menunggu semakan resit baki${PUBLIC_URL ? `\n${PUBLIC_URL}/admin` : ''}`);
+    return json(res, 200, { ok: true, seats: out.seats, balance });
+  }
+
   // ----- admin API -----
   if (M === 'POST' && p === '/api/admin/login') {
     if (limited(req, 'login', 10, 15 * 60e3)) return json(res, 429, { error: 'Too many attempts. Try again in 15 minutes.' });
@@ -388,6 +475,48 @@ async function handle(req, res) {
       return send(res, 200, Buffer.from(r.data), { 'content-type': r.mime, 'content-security-policy': "sandbox; default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'", 'cache-control': 'private, max-age=600', 'content-disposition': `inline; filename="${m[1]}${r.mime === 'application/pdf' ? '.pdf' : '.jpg'}"` });
     }
 
+    m = /^\/api\/admin\/topup\/(\d+)$/.exec(p);
+    if (M === 'GET' && m) {
+      const r = db.prepare('SELECT booking_id, mime, data FROM topups WHERE id=?').get(Number(m[1]));
+      if (!r) return send(res, 404, 'No receipt');
+      return send(res, 200, Buffer.from(r.data), { 'content-type': r.mime, 'content-security-policy': "sandbox; default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'", 'cache-control': 'private, max-age=600', 'content-disposition': `inline; filename="${r.booking_id}-topup${r.mime === 'application/pdf' ? '.pdf' : '.jpg'}"` });
+    }
+
+    m = /^\/api\/admin\/booking\/([A-Z0-9-]+)\/(package|undo)$/.exec(p);
+    if (M === 'POST' && m) {
+      const [, id, action] = m;
+      const b = await readBody(req, 64 * 1024);
+      const r = db.prepare('SELECT * FROM bookings WHERE id=?').get(id);
+      if (!r) return json(res, 404, { error: 'Booking not found.' });
+      if (!ACTIVE.includes(r.status)) return json(res, 400, { error: 'Only pending or confirmed bookings can be changed. Re-activate it first.' });
+      let out;
+      if (action === 'package') {
+        const c = validateChoice(b);
+        if (c.error) return json(res, 400, c);
+        // paidNow: you have received the full new amount -> confirmed.
+        // Otherwise: confirmed if what was paid already covers the new total, else pending until the balance is paid.
+        let paid = r.paid, status;
+        if (b.paidNow) { paid = c.amount; status = 'CONFIRMED'; }           // full new amount received
+        else if (r.paid > 0) status = r.paid >= c.amount ? 'CONFIRMED' : 'PENDING'; // balance still owed -> pending
+        else status = r.status;                                             // never paid yet: unchanged
+        out = changePackage(r, c, { status, paid, by: 'admin' });
+      } else {
+        const hist = JSON.parse(r.history || '[]');
+        const last = hist[hist.length - 1];
+        if (!last) return json(res, 400, { error: 'Nothing to undo.' });
+        const f = last.from;
+        const c = { pkg: f.pkg, qty: f.qty, pax: f.pax, amount: f.amount, guests: f.guests };
+        const status = r.paid >= f.amount && r.paid > 0 ? 'CONFIRMED' : f.status;
+        out = changePackage(r, c, { status, paid: r.paid, by: 'admin (undo)', preferSeats: f.seats });
+        if (!out.error) { // drop both the undone change and the undo itself from the history
+          const h2 = JSON.parse(db.prepare('SELECT history FROM bookings WHERE id=?').get(id).history).slice(0, -2);
+          db.prepare('UPDATE bookings SET history=? WHERE id=?').run(JSON.stringify(h2), id);
+        }
+      }
+      if (out.error) return json(res, 409, out);
+      return json(res, 200, adminView(db.prepare('SELECT * FROM bookings WHERE id=?').get(id)));
+    }
+
     m = /^\/api\/admin\/booking\/([A-Z0-9-]+)\/(status|seats|checkin|note)$/.exec(p);
     if (M === 'POST' && m) {
       const [, id, action] = m;
@@ -408,7 +537,8 @@ async function handle(req, res) {
               if (!seats) throw new Error('Not enough free seats left to re-activate this booking.');
             }
           }
-          db.prepare('UPDATE bookings SET status=?, seats=?, updated_at=? WHERE id=?').run(st, JSON.stringify(seats), now(), id);
+          db.prepare("UPDATE bookings SET status=?, seats=?, paid=CASE WHEN ?='CONFIRMED' THEN amount ELSE paid END, updated_at=? WHERE id=?")
+            .run(st, JSON.stringify(seats), st, now(), id);
         } else if (action === 'seats') {
           const want = [...new Set((Array.isArray(b.seats) ? b.seats : []).map(s => String(s).trim().toUpperCase()).filter(Boolean))];
           const valid = new Set(ALL_SEATS[r.pkg]);
@@ -455,12 +585,12 @@ async function handle(req, res) {
 
     if (M === 'GET' && p === '/api/admin/export.csv') {
       const rows = db.prepare('SELECT * FROM bookings ORDER BY created_at').all();
-      const head = ['Booking ID', 'Created (MYT)', 'Status', 'Checked in', 'Name', 'Phone', 'Package', 'Qty', 'Pax', 'Amount (RM)', 'Seats', 'Food & drinks', 'Payment ref', 'Customer note', 'Admin note', 'Source'];
+      const head = ['Booking ID', 'Created (MYT)', 'Status', 'Checked in', 'Name', 'Phone', 'Package', 'Qty', 'Pax', 'Amount (RM)', 'Paid (RM)', 'Seats', 'Food & drinks', 'Payment ref', 'Customer note', 'Admin note', 'Source'];
       const lines = [head.join(',')];
       for (const r of rows) {
         const g = JSON.parse(r.guests).map((x, i) => `${i + 1}. ${x.food} + ${x.drink}`).join(' | ');
         const t = new Date(r.created_at).toLocaleString('en-GB', { timeZone: 'Asia/Kuala_Lumpur' });
-        lines.push([r.id, t, r.status, r.checked_in ? 'YES' : '', r.name, { raw: `="+${r.phone}"` }, CFG.packages[r.pkg].label, r.qty, r.pax, r.amount,
+        lines.push([r.id, t, r.status, r.checked_in ? 'YES' : '', r.name, { raw: `="+${r.phone}"` }, CFG.packages[r.pkg].label, r.qty, r.pax, r.amount, r.paid,
           JSON.parse(r.seats).join(' '), g, r.pay_ref, r.note, r.admin_note, r.source].map(csvCell).join(','));
       }
       return send(res, 200, '﻿' + lines.join('\r\n'), { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': 'attachment; filename="bella-bookings.csv"', 'cache-control': 'no-store' });

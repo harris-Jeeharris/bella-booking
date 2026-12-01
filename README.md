@@ -18,6 +18,13 @@ This is the live booking site for **Monday, 7 December 2026, 6 PM** at Kopi Saig
   - The customer's ticket page then becomes the **e-voucher** by itself. It shows a "DISAHKAN" stamp, the booking ID, seats or tables, and a food & drink coupon line for every seat with a tick box for your staff. They can save it to their gallery or share it.
   - **⬇ Voucher image** downloads the voucher picture, so you can also attach it in WhatsApp yourself.
   - **📤 Send e-voucher (WhatsApp)** sends the message again any time.
+- **Upgrades and package changes**:
+  - **Customer upgrade (automatic):** on a confirmed e-voucher, the customer taps **⬆ Naik taraf / tambah orang**, picks the new package or number of people, chooses food for any new guests, pays **only the balance** and uploads the top-up receipt. They get their new seats or table straight away (old seats are freed) and the booking shows **Pending + UPGRADE** in admin.
+    - Top-up is real → press **✓ Confirm top-up & send e-voucher**.
+    - Top-up is fake or missing → press **↩ Undo last package change (top-up not received)**. They go back to their original paid package and seats, if those are still free; if not, the system gives them new ones.
+  - **You change it (any direction):** press **⇅ Change package / people** on any booking. It shows the new total, the amount already paid and the balance owed (or refund due). Tick "already received" if they paid you directly.
+  - Upgrades need the new total to be higher than what they already paid. Downgrades are done by you in admin (refund handled outside the system).
+  - Every booking shows **Total · Paid · Balance**, all top-up receipts, and a history of package changes. The CSV export includes a Paid column.
 - **Seat map**: shows who sits where. Only you can see it.
 - **Kitchen summary**: total count of each food and drink to prepare.
 - **+ Add booking**: enter WhatsApp, phone or walk-in bookings. Seats are assigned the same way as online bookings.

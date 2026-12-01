@@ -8,7 +8,7 @@
 <link rel="icon" href="/img/jeeharris-logo.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;800&family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=202612011933">
+<link rel="stylesheet" href="/app.css?v=202612012108">
 <style>
   body{background:#f4efe9}
   .wrap{max-width:1240px}
@@ -64,6 +64,16 @@
   .kit th{background:#f6ede2;font-size:12px;letter-spacing:.06em;text-transform:uppercase}
   .kit td.n{text-align:right;font-weight:800}
   .formcard{background:#fff;border:1px solid var(--line);border-radius:14px;padding:18px;max-width:860px}
+  .modal{position:fixed;inset:0;background:rgba(10,4,5,.6);z-index:150;display:none;align-items:flex-start;justify-content:center;padding:30px 14px;overflow:auto}
+  .modal.on{display:flex}
+  .modal .box{background:#fff;border-radius:18px;padding:22px;max-width:760px;width:100%}
+  .modal h3{font-family:var(--serif);margin:0 0 4px;color:var(--wine-2)}
+  .paybox{background:#f8f1e7;border-radius:12px;padding:10px 14px;margin:10px 0;font-size:14px}
+  .paybox b.due{color:var(--bad)} .paybox b.ref{color:#8a5200}
+  .hist{font-size:13px;color:var(--muted);margin:6px 0 0;padding-left:18px}
+  .tu{display:inline-block;margin:6px 8px 0 0}
+  .tu img{height:90px;border-radius:8px;border:1px solid var(--line);cursor:zoom-in}
+  .b-UP{background:#e9ddff;color:#4b2a8c}
   .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#120708;color:#fff;padding:12px 18px;border-radius:12px;font-weight:600;z-index:200;display:none;max-width:90vw}
   .toast.on{display:block}
   .switch{display:inline-flex;align-items:center;gap:8px;font-weight:700;font-size:14px;background:#fff;border:1px solid var(--line);padding:6px 12px;border-radius:99px}
@@ -138,6 +148,7 @@
 
 <div class="lb" id="lb"><img alt=""></div>
 <div class="toast" id="toast"></div>
+<div class="modal" id="pkgModal"><div class="box" id="pkgBox"></div></div>
 
 <script>
 (() => {
@@ -192,11 +203,11 @@
     const b = D.bookings, act = b.filter(x => x.status === 'PENDING' || x.status === 'CONFIRMED');
     const pend = b.filter(x => x.status === 'PENDING').length;
     const conf = b.filter(x => x.status === 'CONFIRMED');
-    const rev = conf.reduce((s, x) => s + x.amount, 0), pendRev = b.filter(x => x.status === 'PENDING').reduce((s, x) => s + x.amount, 0);
+    const rev = act.reduce((s, x) => s + x.paid, 0), pendRev = act.reduce((s, x) => s + Math.max(0, x.amount - x.paid), 0);
     const a = D.availability, pax = act.reduce((s, x) => s + x.pax, 0);
     $('#stats').innerHTML = `
       <div class="stat ${pend ? 'alert' : ''}"><small>To check</small><b>${pend}</b> <span class="hint">receipts</span></div>
-      <div class="stat"><small>Confirmed sales</small><b>RM${rev.toLocaleString()}</b><div class="hint">+ RM${pendRev.toLocaleString()} pending</div></div>
+      <div class="stat"><small>Confirmed payments</small><b>RM${rev.toLocaleString()}</b><div class="hint">+ RM${pendRev.toLocaleString()} pending</div></div>
       <div class="stat"><small>Guests booked</small><b>${pax}</b> <span class="hint">/ ${a.SANTAI.total + a.PREMIUM.total + a.VIP.total * 5}</span></div>
       <div class="stat"><small>Santai · Premium left</small><b>${a.SANTAI.left} · ${a.PREMIUM.left}</b></div>
       <div class="stat"><small>VIP tables left</small><b>${a.VIP.left}</b> <span class="hint">/ ${a.VIP.total}</span></div>`;
@@ -209,6 +220,8 @@
       ? `Hai ${b.name}, bayaran anda telah DISAHKAN ✅\nBerikut e-baucar tempahan anda untuk Malam Santai Bersama Bella Astillah.\n\n🎟️ ID: ${b.id}\n📦 Pakej: ${b.pkgLabel}${b.pkg === 'VIP' ? ' × ' + b.qty : ''} (${b.pax} orang)\n💺 ${seatWord}: ${b.seats.join(', ')}\n💰 Jumlah dibayar: RM${b.amount}\n\n📅 Isnin, 7 Disember 2026 | Bermula 6 petang\n📍 Kopi Saigon X Nasi Kak Wok Jeeharris, Ranau\n\n👉 Buka & simpan e-baucar anda di sini:\n${ticket}\n\nSila tunjukkan e-baucar ini di kaunter semasa ketibaan. Terima kasih & jumpa nanti! ❤️`
       : b.status === 'REJECTED'
       ? `Hai ${b.name}, kami tidak dapat mengesahkan bayaran untuk tempahan ${b.id}. Boleh hantar semula resit pembayaran yang betul? Terima kasih.`
+      : b.status === 'PENDING' && b.paid > 0 && b.balance > 0
+      ? `Hai ${b.name}, berkenaan tempahan ${b.id} (Malam Santai Bersama Bella Astillah).\nPakej anda kini: ${b.pkgLabel}${b.pkg === 'VIP' ? ' × ' + b.qty : ''} (${b.pax} orang), ${seatWord}: ${b.seats.join(', ')}.\nJumlah RM${b.amount}, telah dibayar RM${b.paid}. Baki perlu dibayar: RM${b.balance}.\nSila bayar melalui DuitNow QR dan muat naik resit di sini:\n${ticket}\nTerima kasih!`
       : `Hai ${b.name}, berkenaan tempahan ${b.id} (Malam Santai Bersama Bella Astillah).\nTiket: ${ticket}`;
     return `https://wa.me/${b.phone}?text=${encodeURIComponent(t)}`;
   };
@@ -223,21 +236,27 @@
         <div class="bk-h">
           <div><span class="id">${esc(b.id)}</span><small>${fmtTime(b.createdAt)}${b.source === 'manual' ? ' · manual' : ''}</small></div>
           <div><b>${esc(b.name)}</b><small>+${esc(b.phone)}</small></div>
-          <div>${esc(b.pkgLabel)} × ${b.qty}<small>${b.pax} pax · RM${b.amount}</small></div>
+          <div>${esc(b.pkgLabel)} × ${b.qty}<small>${b.pax} pax · RM${b.amount}${b.balance > 0 && b.paid > 0 ? ` · <b style="color:var(--bad)">owes RM${b.balance}</b>` : b.balance < 0 ? ` · <b style="color:#8a5200">refund RM${-b.balance}</b>` : ''}</small></div>
           <div><b>${b.seats.map(esc).join(', ')}</b></div>
           <div>${b.hasReceipt ? '🧾' : '<span class="hint">no receipt</span>'}</div>
-          <div><span class="badge b-${b.status}">${LABEL[b.status]}</span> ${b.checkedIn ? '<span class="badge in">IN</span>' : ''}</div>
+          <div><span class="badge b-${b.status}">${LABEL[b.status]}</span> ${b.status === 'PENDING' && b.paid > 0 ? '<span class="badge b-UP">UPGRADE</span>' : ''} ${b.checkedIn ? '<span class="badge in">IN</span>' : ''}</div>
         </div>
         <div class="bk-b">
           <div class="rc">${b.hasReceipt ? `<img data-rc="${esc(b.id)}" alt="Receipt" loading="lazy">` : '<span class="hint">No receipt (manual booking)</span>'}</div>
           <div>
             <div><b>Food & drinks</b><ol class="gl">${b.guests.map(g => `<li>${g.name ? `<b>${esc(g.name)}</b> — ` : ''}${esc(g.food)} + ${esc(g.drink)}</li>`).join('')}</ol></div>
+            <div class="paybox">Total <b>RM${b.amount}</b> · Paid <b>RM${b.paid}</b>${b.balance > 0 ? ` · Balance owed <b class="due">RM${b.balance}</b>` : b.balance < 0 ? ` · Refund due <b class="ref">RM${-b.balance}</b>` : ' · <b style="color:var(--ok)">Fully paid</b>'}
+              ${b.topups.length ? `<div style="margin-top:6px"><b>Top-up receipts:</b><br>${b.topups.map(x => `<span class="tu">${x.isPdf ? `<a class="btn btn-grey btn-sm" target="_blank" href="/api/admin/topup/${x.id}">📄 RM${x.amount}</a>` : `<img data-tu="${x.id}" src="/api/admin/topup/${x.id}" alt="Top-up RM${x.amount}" title="Top-up RM${x.amount}">`}<br><small>RM${x.amount} · ${fmtTime(x.at)}</small></span>`).join('')}</div>` : ''}
+              ${b.history.length ? `<div style="margin-top:6px"><b>Package changes:</b><ul class="hist">${b.history.map(h => `<li>${fmtTime(h.at)} (${esc(h.by)}): ${esc(h.from)} → ${esc(h.to)}</li>`).join('')}</ul></div>` : ''}
+            </div>
             ${b.payRef ? `<p style="margin:8px 0 0"><b>Payment ref:</b> ${esc(b.payRef)}</p>` : ''}
             ${b.note ? `<p style="margin:8px 0 0"><b>Customer note:</b> ${esc(b.note)}</p>` : ''}
             <div class="field" style="margin:10px 0 0"><label class="label" style="font-size:12px">Admin note</label><input class="input aNote" value="${esc(b.adminNote)}" maxlength="500" style="padding:8px 12px"></div>
             <div class="acts">
-              ${b.status !== 'CONFIRMED' ? `<button class="btn btn-ok" data-st="CONFIRMED">✓ Confirm &amp; send e-voucher</button>` : ''}
-              ${b.status === 'PENDING' ? `<button class="btn btn-bad" data-st="REJECTED">✕ Reject (frees seats)</button>` : ''}
+              ${b.status !== 'CONFIRMED' ? `<button class="btn btn-ok" data-st="CONFIRMED">✓ Confirm${b.paid > 0 ? ' top-up' : ''} &amp; send e-voucher</button>` : ''}
+              ${b.status === 'PENDING' && b.paid === 0 ? `<button class="btn btn-bad" data-st="REJECTED">✕ Reject (frees seats)</button>` : ''}
+              ${b.history.length && (b.status === 'PENDING' || b.status === 'CONFIRMED') ? `<button class="btn ${b.status === 'PENDING' && b.paid > 0 ? 'btn-bad' : 'btn-grey'}" data-act="undo">↩ Undo last package change${b.status === 'PENDING' && b.paid > 0 ? ' (top-up not received)' : ''}</button>` : ''}
+              ${b.status === 'PENDING' || b.status === 'CONFIRMED' ? `<button class="btn btn-wine" data-act="pkg">⇅ Change package / people</button>` : ''}
               ${b.status === 'CONFIRMED' || b.status === 'PENDING' ? `<button class="btn btn-grey" data-st="CANCELLED">Cancel booking</button>` : ''}
               ${b.status === 'CONFIRMED' ? `<button class="btn btn-grey" data-st="PENDING">Back to pending</button>` : ''}
               ${b.status === 'PENDING' || b.status === 'CONFIRMED' ? `<button class="btn btn-grey" data-act="seats">Change seats</button><button class="btn ${b.checkedIn ? 'btn-grey' : 'btn-wine'}" data-act="checkin">${b.checkedIn ? 'Undo check-in' : 'Check in'}</button>` : ''}
@@ -264,6 +283,14 @@
           toast(st === 'CONFIRMED' ? `${id} confirmed — WhatsApp opened with the e-voucher message. Just press Send.` : `${id} → ${LABEL[st]}`);
         } catch (e) { if (w) w.close(); toast(e.message); }
       });
+      el.querySelectorAll('img[data-tu]').forEach(im => im.onclick = () => { $('#lb img').src = im.src; $('#lb').classList.add('on'); });
+      const ub = el.querySelector('[data-act="undo"]');
+      if (ub) ub.onclick = async () => {
+        if (!confirm(`Undo the last package change for ${id}? It goes back to the previous package (old seats if still free).`)) return;
+        try { await api(`/api/admin/booking/${id}/undo`, {}); await refresh(); toast('Change undone'); } catch (e) { toast(e.message); }
+      };
+      const pb = el.querySelector('[data-act="pkg"]');
+      if (pb) pb.onclick = () => openPkgModal(b);
       const sb = el.querySelector('[data-act="seats"]');
       if (sb) sb.onclick = async () => {
         const v = prompt(`New ${b.pkg === 'VIP' ? 'table' : 'seat'} numbers for ${id} (${b.seats.length} needed), separated by commas:`, b.seats.join(', '));
@@ -284,6 +311,50 @@
     img.onerror = () => { img.replaceWith(Object.assign(document.createElement('a'), { href: url, target: '_blank', className: 'btn btn-grey', textContent: '📄 Open PDF receipt' })); };
     img.onclick = () => { $('#lb img').src = url; $('#lb').classList.add('on'); };
     img.src = url;
+  }
+
+  function openPkgModal(b) {
+    const P = INFO.packages, M = INFO.menu;
+    const u = { pkg: b.pkg, qty: b.qty, guests: b.guests.map(g => ({ ...g })), paidNow: false };
+    const paxOf = (pk, q) => pk === 'VIP' ? q * P.VIP.paxPerTable : q;
+    const opts = (l, sel) => l.map(x => `<option ${x === sel ? 'selected' : ''}>${esc(x)}</option>`).join('');
+    const drinks = sel => Object.entries(M.drinks).map(([g, l]) => `<optgroup label="${esc(g)}">${opts(l, sel)}</optgroup>`).join('');
+    const box = $('#pkgBox');
+    const render = () => {
+      const pax = paxOf(u.pkg, u.qty);
+      while (u.guests.length < pax) u.guests.push({ food: '', drink: '', name: '' });
+      u.guests.length = pax;
+      const total = P[u.pkg].price * u.qty, bal = total - b.paid;
+      box.innerHTML = `
+        <h3>Change package — ${esc(b.id)}</h3>
+        <p class="hint" style="margin:0 0 14px">${esc(b.name)} · now <b>${esc(b.pkgLabel)} × ${b.qty}</b> (${b.seats.map(esc).join(', ')}) · paid RM${b.paid}. Old seats are released and new ones assigned automatically.</p>
+        <div class="row2">
+          <div class="field"><label class="label">New package</label><select class="input" id="pmPkg">${Object.entries(P).map(([k, x]) => `<option value="${k}" ${k === u.pkg ? 'selected' : ''}>${esc(x.label)} — RM${x.price}/${esc(x.unit)}</option>`).join('')}</select></div>
+          <div class="field"><label class="label">${u.pkg === 'VIP' ? 'Tables (5 people each)' : 'People'}</label><input class="input" id="pmQty" type="number" min="1" max="${P[u.pkg].maxPerBooking}" value="${u.qty}"></div>
+        </div>
+        <label class="label">Food & drink per guest <button type="button" class="btn btn-sm btn-grey" id="pmCopy" style="margin-left:6px">Copy guest 1 to new guests</button></label>
+        ${u.guests.map((g, i) => `<div class="row2 pmg" data-i="${i}" style="margin-bottom:6px"><select class="input f"><option value="">Guest ${i + 1}${i >= b.pax ? ' (new)' : ''} — food</option>${opts(M.food, g.food)}</select><select class="input d"><option value="">Guest ${i + 1} — drink</option>${drinks(g.drink)}</select></div>`).join('')}
+        <div class="paybox">New total <b>RM${total}</b> · Already paid <b>RM${b.paid}</b> · ${bal > 0 ? `Customer must pay <b class="due">RM${bal}</b>` : bal < 0 ? `Refund due <b class="ref">RM${-bal}</b>` : '<b style="color:var(--ok)">No difference</b>'}</div>
+        ${bal > 0 ? `<label class="check" style="margin:8px 0"><input type="checkbox" id="pmPaid" ${u.paidNow ? 'checked' : ''}><span>I have already received the RM${bal} balance — confirm now. <span class="hint">(Leave unticked to keep it pending until they pay.)</span></span></label>` : ''}
+        <div class="err" id="pmErr"></div>
+        <div class="navbtns"><button class="btn btn-ghost" id="pmCancel">Cancel</button><button class="btn btn-wine" id="pmSave">Save change</button></div>`;
+      $('#pmPkg').onchange = e => { const pax = paxOf(u.pkg, u.qty); u.pkg = e.target.value; u.qty = Math.max(1, Math.min(P[u.pkg].maxPerBooking, u.pkg === 'VIP' ? Math.ceil(pax / P.VIP.paxPerTable) : pax)); render(); };
+      $('#pmQty').onchange = e => { u.qty = Math.max(1, Math.min(P[u.pkg].maxPerBooking, parseInt(e.target.value || '1', 10))); render(); };
+      box.querySelectorAll('.pmg').forEach(r => { const g = u.guests[+r.dataset.i]; r.querySelector('.f').onchange = e => g.food = e.target.value; r.querySelector('.d').onchange = e => g.drink = e.target.value; });
+      $('#pmCopy').onclick = () => { const f = u.guests[0]; u.guests.forEach(g => { if (!g.food) g.food = f.food; if (!g.drink) g.drink = f.drink; }); render(); };
+      const pc = $('#pmPaid'); if (pc) pc.onchange = e => u.paidNow = e.target.checked;
+      $('#pmCancel').onclick = () => $('#pkgModal').classList.remove('on');
+      $('#pmSave').onclick = async () => {
+        const er = $('#pmErr');
+        try {
+          await api(`/api/admin/booking/${b.id}/package`, { pkg: u.pkg, qty: u.qty, guests: u.guests, paidNow: bal > 0 && u.paidNow });
+          $('#pkgModal').classList.remove('on'); await refresh();
+          toast(bal > 0 && !u.paidNow ? `${b.id} changed — pending until the RM${bal} balance is paid. Use "WhatsApp customer" to ask for it.` : `${b.id} changed. Tap "Send e-voucher" so they get the new seats.`);
+        } catch (e) { er.textContent = e.message; er.classList.add('on'); }
+      };
+    };
+    render();
+    $('#pkgModal').classList.add('on');
   }
 
   function renderMap() {

@@ -9,7 +9,7 @@
 <link rel="icon" href="/img/jeeharris-logo.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Great+Vibes&family=Playfair+Display:wght@700;800&family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=202612011933">
+<link rel="stylesheet" href="/app.css?v=202612012108">
 <style>
   body{background:linear-gradient(160deg,var(--wine) 0,var(--wine-2) 55%,#2a070d 100%);min-height:100vh}
   .tk-wrap{max-width:560px;margin:0 auto;padding:26px 16px 50px}
@@ -44,6 +44,14 @@
   .muted-link{color:#f6dfe2;text-align:center;display:block;margin-top:18px;font-size:14px}
   .voucher{display:none}.voucher img{width:100%;border-radius:24px;box-shadow:0 30px 60px -20px rgba(0,0,0,.6)}
   .vhint{color:#f6dfe2;text-align:center;font-size:14px;margin:10px 0 0}
+  .upg{background:var(--paper);border-radius:24px;padding:22px;margin-top:16px;box-shadow:0 30px 60px -20px rgba(0,0,0,.6)}
+  .upg h3{font-family:var(--serif);color:var(--wine-2);margin:0 0 4px;font-size:24px}
+  .upg .now{font-size:14px;color:var(--muted);margin:0 0 16px}
+  .upg .choose{grid-template-columns:1fr}
+  .sumbox{background:#fbf1e2;border-radius:14px;padding:12px 14px;margin:14px 0;font-size:15px}
+  .sumbox div{display:flex;justify-content:space-between;padding:3px 0}
+  .sumbox .bal{font-weight:800;font-size:18px;color:var(--wine);border-top:1px dashed #d9bf98;margin-top:6px;padding-top:8px}
+  .upg .qr{max-width:220px}
   @media print{body{background:#fff}.actions,.banner,.muted-link{display:none}.ticket{box-shadow:none;border:1px solid #ccc}}
 </style>
 </head>
@@ -59,7 +67,8 @@
     <div class="tk-body" id="body"><p style="text-align:center;color:var(--muted)">Memuatkan…</p></div>
   </div>
   <div class="actions" id="actions"></div>
-  <script src="/voucher.js?v=202612011933"></script>
+  <div class="upg hidden" id="upg"></div>
+  <script src="/voucher.js?v=202612012108"></script>
   <a class="muted-link" href="/">← Kembali ke laman tempahan</a>
 </div>
 <script>
@@ -85,6 +94,7 @@
       REJECTED: ['#fdecea', '#8f1d16', 'Bayaran tidak dapat disahkan dan tempat duduk telah dilepaskan. Sila hubungi kami melalui WhatsApp.'],
       CANCELLED: ['#fdecea', '#8f1d16', 'Tempahan ini telah dibatalkan. Sila hubungi kami melalui WhatsApp jika ada pertanyaan.'],
     }[t.status];
+    if (t.status === 'PENDING' && t.paid > 0 && t.changed) msg[2] = `Permohonan naik taraf anda (daripada ${esc(t.upgradeFrom.pkgLabel)} × ${t.upgradeFrom.qty}) telah diterima dan tempat duduk baharu anda sedang ditahan. Pihak penganjur sedang menyemak resit bayaran baki <b>RM${t.balance}</b> — e-baucar baharu akan dipaparkan di sini selepas disahkan.`;
     const inactive = t.status === 'REJECTED' || t.status === 'CANCELLED';
     document.getElementById('body').innerHTML = `
       <div class="idrow"><div><div class="k" style="margin-top:0">ID tempahan</div><div class="bid">${esc(t.id)}</div></div>
@@ -96,7 +106,7 @@
         <div>Nama<b>${esc(t.name)}</b></div>
         <div>Pakej<b>${esc(t.pkgLabel)}${vip ? ` × ${t.qty} meja` : ''}</b></div>
         <div>Jumlah tetamu<b>${t.pax} orang</b></div>
-        <div>Jumlah dibayar<b>RM${t.amount}</b></div>
+        <div>${t.balance > 0 ? 'Jumlah' : 'Jumlah dibayar'}<b>RM${t.amount}${t.balance > 0 ? `<br><span style="font-size:13px;color:var(--muted)">Dibayar RM${t.paid} • Baki RM${t.balance}</span>` : ''}</b></div>
       </div>
       <div class="k">Makanan &amp; minuman</div>
       <table>${t.guests.map((g, i) => `<tr><td>${i + 1}.</td><td>${g.name ? `<b>${esc(g.name)}</b><br>` : ''}${esc(g.food)}<br><span style="color:var(--muted)">${esc(g.drink)}</span></td></tr>`).join('')}</table>
@@ -116,6 +126,7 @@
     document.getElementById('actions').innerHTML = (confirmed ? `
       <button class="btn btn-gold" id="dlBtn">⬇ Simpan baucar (gambar)</button>
       ${navigator.canShare && navigator.canShare({ files: [new File([vBlob], 'x.png', { type: 'image/png' })] }) ? '<button class="btn btn-wine" id="shBtn">📤 Kongsi baucar</button>' : ''}` : '') + `
+      ${confirmed && info && info.open ? '<button class="btn btn-ghost" id="upBtn" style="color:var(--gold-2);border-color:var(--gold-2)">⬆ Naik taraf / tambah orang</button>' : ''}
       <a class="btn btn-wa" target="_blank" rel="noopener" href="https://wa.me/${wa}?text=${encodeURIComponent(text)}">💬 WhatsApp penganjur</a>
       <button class="btn ${confirmed ? 'btn-ghost' : 'btn-gold'}" id="copyBtn" ${confirmed ? 'style="color:#fff"' : ''}>🔗 Simpan pautan tiket</button>`;
     const fname = `Baucar-${t.id}.png`;
@@ -126,11 +137,110 @@
       if (sh) sh.onclick = async () => { try { await navigator.share({ files: [new File([vBlob], fname, { type: 'image/png' })], title: 'E-baucar ' + t.id }); } catch {} };
       if (q.get('dl') && !autoDl) { autoDl = true; dl(); }
     }
+    const ub = document.getElementById('upBtn');
+    if (ub) ub.onclick = () => openUpgrade(t);
+    if (!confirmed) document.getElementById('upg').classList.add('hidden');
     document.getElementById('copyBtn').onclick = async () => {
       const link = location.origin + `/tiket?id=${encodeURIComponent(id)}&k=${encodeURIComponent(k)}`;
       try { if (navigator.share) await navigator.share({ title: 'Tiket ' + t.id, url: link }); else { await navigator.clipboard.writeText(link); document.getElementById('copyBtn').textContent = '✅ Pautan disalin'; } } catch {}
     };
   }
+  // ---------- upgrade / add people ----------
+  function openUpgrade(t) {
+    const box = document.getElementById('upg');
+    const I = info, P = I.packages;
+    const u = { pkg: t.pkg, qty: t.qty, guests: t.guests.map(g => ({ ...g })), receipt: null };
+    const paxOf = (pk, q) => pk === 'VIP' ? q * P.VIP.paxPerTable : q;
+    const optList = (items, sel) => items.map(x => `<option ${x === sel ? 'selected' : ''}>${esc(x)}</option>`).join('');
+    const drinkOpts = sel => Object.entries(I.menu.drinks).map(([g, l]) => `<optgroup label="${esc(g)}">${optList(l, sel)}</optgroup>`).join('');
+    box.classList.remove('hidden');
+    box.innerHTML = `
+      <h3>Naik taraf pakej</h3>
+      <p class="now">Pakej semasa: <b>${esc(t.pkgLabel)} × ${t.qty}</b> (${t.pax} orang) — telah dibayar <b>RM${t.paid}</b>. Anda hanya perlu bayar baki.</p>
+      <span class="label">Pakej baharu</span>
+      <div class="choose" id="uChoose"></div>
+      <span class="label" id="uQtyLabel"></span>
+      <div class="qty"><button type="button" id="uMinus">−</button><output id="uQty"></output><button type="button" id="uPlus">+</button></div>
+      <div class="field" style="margin-top:16px"><span class="label">Makanan &amp; minuman setiap tetamu</span><div id="uGuests"></div></div>
+      <div class="sumbox" id="uSum"></div>
+      <div id="uPay">
+        <div class="qr"><img src="/img/duitnow-qr.png" alt="DuitNow QR"></div>
+        <a class="btn btn-ghost btn-sm" style="margin:10px auto 14px;display:flex;width:max-content" href="/img/duitnow-qr.png" download="DuitNow-QR-Jeeharris.png">⬇ Simpan QR</a>
+        <label class="drop"><input type="file" id="uFile" accept="image/*,application/pdf" hidden><div class="big">📎 Muat naik resit bayaran baki</div><div class="hint">Gambar / screenshot atau PDF</div><div id="uPrev"></div></label>
+        <p class="hint" style="margin:10px 0 0">Tempat duduk lama anda akan dilepaskan dan tempat baharu diberikan secara automatik oleh sistem.</p>
+      </div>
+      <div class="err" id="uErr"></div>
+      <div class="navbtns"><button type="button" class="btn btn-ghost" id="uCancel">Batal</button><button type="button" class="btn btn-gold" id="uSubmit">Hantar naik taraf ✓</button></div>`;
+    const $ = s => box.querySelector(s);
+    const err = m => { const e = $('#uErr'); e.textContent = m; e.classList.toggle('on', !!m); };
+    function render() {
+      const p = P[u.pkg], pax = paxOf(u.pkg, u.qty);
+      while (u.guests.length < pax) u.guests.push({ food: '', drink: '', name: '' });
+      u.guests.length = pax;
+      $('#uChoose').innerHTML = Object.entries(P).map(([k, x]) => {
+        const sold = I.availability[k].soldOut && k !== t.pkg;
+        return `<button type="button" class="opt ${u.pkg === k ? 'sel' : ''}" data-k="${k}" ${sold ? 'disabled' : ''}><strong>${esc(x.label)}</strong><span>RM${x.price} / ${esc(x.unit)}</span>${sold ? '<i class="sold-tag">SOLD OUT</i>' : ''}</button>`;
+      }).join('');
+      box.querySelectorAll('#uChoose .opt').forEach(b => b.onclick = () => { const pax = paxOf(u.pkg, u.qty); u.pkg = b.dataset.k; u.qty = Math.max(1, Math.min(P[u.pkg].maxPerBooking, u.pkg === 'VIP' ? Math.ceil(pax / P.VIP.paxPerTable) : pax)); render(); });
+      $('#uQtyLabel').textContent = u.pkg === 'VIP' ? 'Jumlah meja (5 orang setiap meja)' : 'Jumlah orang';
+      $('#uQty').textContent = u.qty;
+      $('#uMinus').disabled = u.qty <= 1; $('#uPlus').disabled = u.qty >= p.maxPerBooking;
+      $('#uGuests').innerHTML = u.guests.map((g, i) => `
+        ${u.pkg === 'VIP' && i % 5 === 0 ? `<div class="table-head">Meja ${i / 5 + 1}</div>` : ''}
+        <div class="guest" data-i="${i}"><h4>Tetamu ${i + 1}${i >= t.pax ? ' <span style="color:var(--rose)">• baharu</span>' : ''}</h4>
+        <div class="row3"><input class="input gn" maxlength="40" placeholder="Nama (tidak wajib)" value="${esc(g.name)}">
+        <select class="input gf"><option value="">— Makanan —</option>${optList(I.menu.food, g.food)}</select>
+        <select class="input gd"><option value="">— Minuman —</option>${drinkOpts(g.drink)}</select></div></div>`).join('');
+      box.querySelectorAll('#uGuests .guest').forEach(el => {
+        const g = u.guests[+el.dataset.i];
+        el.querySelector('.gn').oninput = e => g.name = e.target.value;
+        el.querySelector('.gf').onchange = e => g.food = e.target.value;
+        el.querySelector('.gd').onchange = e => g.drink = e.target.value;
+      });
+      const total = p.price * u.qty, bal = total - t.paid;
+      $('#uSum').innerHTML = `<div><span>Jumlah pakej baharu</span><b>RM${total}</b></div><div><span>Telah dibayar</span><b>− RM${t.paid}</b></div>
+        <div class="bal"><span>Baki perlu dibayar</span><span>${bal > 0 ? 'RM' + bal : '—'}</span></div>
+        ${bal <= 0 ? '<div style="color:var(--bad);font-size:13px;display:block">Pilih pakej atau jumlah yang melebihi bayaran asal. Untuk tukar ke pakej lebih murah, sila WhatsApp kami.</div>' : ''}`;
+      $('#uPay').style.display = bal > 0 ? '' : 'none';
+      $('#uSubmit').disabled = bal <= 0;
+    }
+    $('#uMinus').onclick = () => { if (u.qty > 1) { u.qty--; render(); } };
+    $('#uPlus').onclick = () => { if (u.qty < P[u.pkg].maxPerBooking) { u.qty++; render(); } };
+    $('#uCancel').onclick = () => box.classList.add('hidden');
+    $('#uFile').onchange = async e => {
+      const f = e.target.files[0]; if (!f) return; err('');
+      const toB64 = blob => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = no; r.readAsDataURL(blob); });
+      try {
+        if (f.type === 'application/pdf') { u.receipt = { mime: 'application/pdf', data: await toB64(f) }; $('#uPrev').innerHTML = `<div class="hint">✅ ${esc(f.name)}</div>`; return; }
+        const url = URL.createObjectURL(f);
+        const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('Format gambar tidak disokong.')); i.src = url; });
+        const sc = Math.min(1, 1800 / Math.max(img.naturalWidth, img.naturalHeight));
+        const c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * sc); c.height = Math.round(img.naturalHeight * sc);
+        const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height);
+        const blob = await new Promise(ok => c.toBlob(ok, 'image/jpeg', 0.85));
+        u.receipt = { mime: 'image/jpeg', data: await toB64(blob) };
+        $('#uPrev').innerHTML = `<img src="${c.toDataURL('image/jpeg', 0.6)}" alt="Resit">`;
+      } catch (ex) { u.receipt = null; err(ex.message); }
+    };
+    $('#uSubmit').onclick = async () => {
+      const bad = u.guests.findIndex(g => !g.food || !g.drink);
+      if (bad >= 0) return err(`Sila pilih makanan dan minuman untuk Tetamu ${bad + 1}.`);
+      if (!u.receipt) return err('Sila muat naik resit bayaran baki.');
+      const btn = $('#uSubmit'); btn.disabled = true; btn.textContent = 'Menghantar…';
+      try {
+        const r = await fetch('/api/upgrade', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id, k, pkg: u.pkg, qty: u.qty, guests: u.guests, receipt: u.receipt }) });
+        const d = await r.json().catch(() => ({ error: 'Ralat rangkaian.' }));
+        if (!r.ok) { err(d.error || 'Gagal.'); btn.disabled = false; btn.textContent = 'Hantar naik taraf ✓'; return; }
+        box.classList.add('hidden'); box.innerHTML = '';
+        const bn = document.getElementById('newBanner'); bn.classList.remove('hidden');
+        bn.textContent = `⬆ Naik taraf diterima! Tempat baharu anda: ${d.seats.join(', ')}. Baki RM${d.balance} sedang disemak.`;
+        last = ''; await load(); window.scrollTo({ top: 0, behavior: 'smooth' });
+      } catch { err('Ralat rangkaian. Sila cuba lagi.'); btn.disabled = false; btn.textContent = 'Hantar naik taraf ✓'; }
+    };
+    render();
+    box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
   load().catch(() => {});
   setInterval(() => load().catch(() => {}), 30000);
 })();
