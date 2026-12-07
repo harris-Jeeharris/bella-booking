@@ -8,7 +8,7 @@
 <link rel="icon" href="/img/jeeharris-logo.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;800&family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=202612012108">
+<link rel="stylesheet" href="/app.css?v=202612071521">
 <style>
   body{background:#f4efe9}
   .wrap{max-width:1240px}
@@ -97,6 +97,7 @@
     <span class="sp"></span>
     <span class="switch" id="openState"></span>
     <button class="btn btn-sm btn-grey" id="toggleOpen"></button>
+    <button class="btn btn-sm btn-wine" id="fillGaps">🧩 Fill gaps</button>
     <a class="btn btn-sm btn-grey" href="/api/admin/export.csv">⬇ Export CSV</a>
     <button class="btn btn-sm btn-grey" id="refresh">↻ Refresh</button>
     <button class="btn btn-sm btn-ghost" id="logout">Log out</button>
@@ -212,6 +213,39 @@
       <div class="stat"><small>Santai · Premium left</small><b>${a.SANTAI.left} · ${a.PREMIUM.left}</b></div>
       <div class="stat"><small>VIP tables left</small><b>${a.VIP.left}</b> <span class="hint">/ ${a.VIP.total}</span></div>`;
   }
+
+  const waSeatChange = (b, from) => {
+    const ticket = `${location.origin}/tiket?id=${encodeURIComponent(b.id)}&k=${encodeURIComponent(b.token)}`;
+    const w = b.pkg === 'VIP' ? 'Meja' : 'Tempat duduk';
+    const t = `Hai ${b.name}, makluman untuk tempahan ${b.id} (Malam Santai Bersama Bella Astillah malam ini).\n\n${w} anda telah dikemas kini supaya lebih dekat dengan pentas:\n❌ Lama: ${from.join(', ')}\n✅ Baharu: ${b.seats.join(', ')}\n\nSila guna e-baucar terkini di sini (tunjukkan di kaunter):\n${ticket}\n\nTerima kasih & jumpa malam ini! ❤️`;
+    return `https://wa.me/${b.phone}?text=${encodeURIComponent(t)}`;
+  };
+
+  $('#fillGaps').onclick = async () => {
+    const box = $('#pkgBox');
+    let d;
+    try { d = await api('/api/admin/fillgaps'); } catch (e) { return toast(e.message); }
+    if (!d.moves.length) { toast('No gaps to fill — nobody can move to an earlier lot.'); return; }
+    box.innerHTML = `<h3>Fill gaps — preview</h3>
+      <p class="hint" style="margin:0 0 12px">These bookings will move forward into empty seats in earlier lots (beside-the-shop lots first). Guests already checked in are not moved. Nothing changes until you press Apply.</p>
+      <table style="width:100%;border-collapse:collapse;font-size:14px">${d.moves.map(m => `<tr style="border-bottom:1px solid var(--line)"><td style="padding:8px 0"><b>${esc(m.id)}</b><br>${esc(m.name)} · ${esc(m.pkgLabel)}</td><td style="padding:8px">${m.from.map(esc).join(', ')}</td><td>→</td><td style="padding:8px"><b>${m.to.map(esc).join(', ')}</b></td></tr>`).join('')}</table>
+      <div class="navbtns"><button class="btn btn-ghost" id="fgCancel">Cancel</button><button class="btn btn-wine" id="fgApply">Apply ${d.moves.length} move${d.moves.length > 1 ? 's' : ''}</button></div>`;
+    $('#pkgModal').classList.add('on');
+    $('#fgCancel').onclick = () => $('#pkgModal').classList.remove('on');
+    $('#fgApply').onclick = async () => {
+      let r;
+      try { r = await api('/api/admin/fillgaps', {}); } catch (e) { return toast(e.message); }
+      await refresh();
+      const fromOf = Object.fromEntries(r.moves.map(m => [m.id, m.from]));
+      box.innerHTML = `<h3>✅ Seats updated</h3>
+        <p class="hint" style="margin:0 0 12px">Their ticket pages already show the new seats. Send each customer their updated e-voucher:</p>
+        ${r.bookings.map(b => `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);flex-wrap:wrap">
+          <div><b>${esc(b.id)}</b> ${esc(b.name)}<br><span class="hint">${fromOf[b.id].map(esc).join(', ')} → <b>${b.seats.map(esc).join(', ')}</b></span></div>
+          <a class="btn btn-wa btn-sm" target="_blank" rel="noopener" href="${esc(waSeatChange(b, fromOf[b.id]))}">📤 Send updated e-voucher</a></div>`).join('')}
+        <div class="navbtns"><span></span><button class="btn btn-wine" id="fgDone">Done</button></div>`;
+      $('#fgDone').onclick = () => $('#pkgModal').classList.remove('on');
+    };
+  };
 
   const waLinkFor = b => {
     const ticket = `${location.origin}/tiket?id=${encodeURIComponent(b.id)}&k=${encodeURIComponent(b.token)}`;

@@ -130,11 +130,8 @@ function allocate(pkgKey, n, taken) {
   };
   const pick = lots => {
     for (const sec of lots) {
-      const lot = sec.rows.flat();
-      const left = lot.filter(free);
-      if (left.length < n) continue;
-      for (const row of sec.rows) { const w = windowIn(row); if (w) return w; }
-      return windowIn(lot) || left.slice(0, n);
+      const w = chooseInLot(sec, n, taken);
+      if (w) return w;
     }
     const all = lots.flatMap(s => s.rows.flat());
     const left = all.filter(free);
@@ -143,6 +140,54 @@ function allocate(pkgKey, n, taken) {
   };
   const secs = seatRows(pkgKey);
   return pick(secs.filter(s => !s.last)) || pick(secs);
+}
+
+// Best seats for a group of n inside one lot, or null if the lot can't take the whole group.
+function chooseInLot(sec, n, taken) {
+  const free = s => !taken.has(s);
+  const lot = sec.rows.flat();
+  const left = lot.filter(free);
+  if (left.length < n) return null;
+  const windowIn = list => {
+    for (let i = 0; i + n <= list.length; i++) {
+      const w = list.slice(i, i + n);
+      if (w.every(free)) return w;
+    }
+    return null;
+  };
+  for (const row of sec.rows) { const w = windowIn(row); if (w) return w; }
+  return windowIn(lot) || left.slice(0, n);
+}
+
+// "Fill gaps": move existing bookings forward into empty seats in earlier lots.
+// Bookings in the latest lots (beside the shop) move first. A group only moves if it fits whole
+// into one earlier lot. Checked-in guests are never moved.
+function planFillGaps() {
+  const moves = [];
+  for (const pkgKey of Object.keys(CFG.packages)) {
+    const secs = seatRows(pkgKey);
+    const lotOf = {};
+    secs.forEach((sec, i) => sec.rows.flat().forEach(s => { lotOf[s] = i; }));
+    const rows = db.prepare(`SELECT id, name, phone, token, seats, created_at, checked_in FROM bookings
+                             WHERE pkg=? AND status IN ('PENDING','CONFIRMED')`).all(pkgKey);
+    const taken = new Set(rows.flatMap(r => JSON.parse(r.seats)));
+    const cands = rows.filter(r => !r.checked_in).map(r => {
+      const seats = JSON.parse(r.seats);
+      const idx = seats.map(s => lotOf[s] ?? 0);
+      return { r, seats, minLot: Math.min(...idx), maxLot: Math.max(...idx) };
+    }).filter(c => c.minLot > 0)
+      .sort((a, b) => b.maxLot - a.maxLot || a.r.created_at.localeCompare(b.r.created_at));
+    for (const c of cands) {
+      c.seats.forEach(s => taken.delete(s));
+      let to = null;
+      for (let j = 0; j < c.minLot && !to; j++) to = chooseInLot(secs[j], c.seats.length, taken);
+      if (to) {
+        to.forEach(s => taken.add(s));
+        moves.push({ id: c.r.id, name: c.r.name, pkg: pkgKey, pkgLabel: CFG.packages[pkgKey].label, from: c.seats, to });
+      } else c.seats.forEach(s => taken.add(s));
+    }
+  }
+  return moves;
 }
 
 function availability() {
@@ -585,6 +630,27 @@ async function handle(req, res) {
       const r = createBooking(v, { status: st, source: 'manual' });
       if (r.error) return json(res, 409, r);
       return json(res, 200, adminView(db.prepare('SELECT * FROM bookings WHERE id=?').get(r.id)));
+    }
+
+    if (p === '/api/admin/fillgaps' && (M === 'GET' || M === 'POST')) {
+      if (M === 'GET') return json(res, 200, { moves: planFillGaps() });
+      db.exec('BEGIN IMMEDIATE');
+      let moves;
+      try {
+        moves = planFillGaps();
+        const t = now();
+        for (const mv of moves) {
+          const r = db.prepare('SELECT * FROM bookings WHERE id=?').get(mv.id);
+          const hist = JSON.parse(r.history || '[]');
+          hist.push({ at: t, by: 'admin (fill gaps)', from: { pkg: r.pkg, qty: r.qty, pax: r.pax, amount: r.amount, seats: mv.from, guests: JSON.parse(r.guests), status: r.status },
+                      to: { pkg: r.pkg, qty: r.qty, amount: r.amount, seats: mv.to } });
+          db.prepare('UPDATE bookings SET seats=?, history=?, updated_at=? WHERE id=?').run(JSON.stringify(mv.to), JSON.stringify(hist), t, mv.id);
+        }
+        db.exec('COMMIT');
+      } catch (e) { try { db.exec('ROLLBACK'); } catch {} throw e; }
+      const ids = moves.map(m => m.id);
+      const updated = ids.map(id => adminView(db.prepare('SELECT * FROM bookings WHERE id=?').get(id)));
+      return json(res, 200, { moves, bookings: updated });
     }
 
     if (M === 'POST' && p === '/api/admin/settings') {
