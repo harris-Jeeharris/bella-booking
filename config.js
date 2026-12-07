@@ -13,7 +13,7 @@ module.exports = {
     venue: 'Kopi Saigon X Nasi Kak Wok Jeeharris, Ranau',
     // Bookings close automatically at this time (Malaysia time, UTC+8).
     // The admin can also open/close bookings by hand in the admin page.
-    closesAt: '2026-12-07T17:00:00+08:00',
+    closesAt: '2026-12-07T21:00:00+08:00',
   },
 
   // WhatsApp number for customers (digits only, with country code)
