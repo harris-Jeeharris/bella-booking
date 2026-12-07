@@ -97,7 +97,7 @@ function seatRows(pkgKey) {
   const p = CFG.packages[pkgKey];
   const width = pkgKey === 'VIP' ? 1 : 2;
   return p.sections.map(s => ({
-    name: s.name,
+    name: s.name, last: !!s.last,
     rows: s.rows.map(([a, b]) => {
       const r = [];
       for (let i = a; i <= b; i++) r.push(p.seatPrefix + pad(i, width));
@@ -114,9 +114,11 @@ function takenSeats(pkgKey, exceptId) {
   return set;
 }
 
-// Automatic assignment: first come, first served, keeping a group together where possible.
-// 1) n free seats side by side in one row  2) side by side within one section
-// 3) side by side anywhere  4) the first n free seats in order.
+// Automatic assignment, lot by lot in the order listed in config.js:
+// 1) the first lot that has room for the whole group (fills that lot's gaps first; keeps the group
+//    side by side in a row or in the lot where it can);
+// 2) if no single lot fits, spread the group over the lots in order;
+// lots marked `last` (beside the shop) are only used once all the other lots are full.
 function allocate(pkgKey, n, taken) {
   const free = s => !taken.has(s);
   const windowIn = list => {
@@ -126,13 +128,21 @@ function allocate(pkgKey, n, taken) {
     }
     return null;
   };
-  const sections = seatRows(pkgKey);
-  for (const sec of sections) for (const row of sec.rows) { const w = windowIn(row); if (w) return w; }
-  for (const sec of sections) { const w = windowIn(sec.rows.flat()); if (w) return w; }
-  const all = ALL_SEATS[pkgKey];
-  const w = windowIn(all); if (w) return w;
-  const left = all.filter(free);
-  return left.length >= n ? left.slice(0, n) : null;
+  const pick = lots => {
+    for (const sec of lots) {
+      const lot = sec.rows.flat();
+      const left = lot.filter(free);
+      if (left.length < n) continue;
+      for (const row of sec.rows) { const w = windowIn(row); if (w) return w; }
+      return windowIn(lot) || left.slice(0, n);
+    }
+    const all = lots.flatMap(s => s.rows.flat());
+    const left = all.filter(free);
+    if (left.length < n) return null;
+    return windowIn(all) || left.slice(0, n);
+  };
+  const secs = seatRows(pkgKey);
+  return pick(secs.filter(s => !s.last)) || pick(secs);
 }
 
 function availability() {

@@ -3,6 +3,8 @@
 //  menu items or contact numbers. Restart the app after editing.
 // ============================================================
 
+// Seat filling: lots are filled one by one in the order listed. Lots marked `last: true`
+// (beside the shop) are only used after every other lot of that package is full.
 module.exports = {
   event: {
     title: 'Malam Santai Bersama Bella Astillah',
@@ -32,7 +34,7 @@ module.exports = {
       sections: [
         { name: 'Santai 1', rows: [[1, 6], [7, 12], [13, 18], [19, 24]] },
         { name: 'Santai 2', rows: [[25, 30], [31, 36], [37, 42], [43, 48]] },
-        { name: 'Santai 3 (tepi kedai)', rows: [[49, 58], [59, 68]] },
+        { name: 'Santai 3 (tepi kedai)', rows: [[49, 58], [59, 68]], last: true },
       ],
       maxPerBooking: 10,
     },
@@ -49,7 +51,7 @@ module.exports = {
         { name: 'Premium 1', rows: [[1, 3], [4, 6], [7, 9], [10, 12], [13, 15], [16, 18]] },
         { name: 'Premium 2', rows: [[19, 21], [22, 24], [25, 27], [28, 30], [31, 33], [34, 36]] },
         { name: 'Premium kaki lima', rows: [[37, 38], [39, 40], [41, 42], [43, 44]] },
-        { name: 'Premium tepi kedai', rows: [[45, 54], [55, 64], [65, 74]] },
+        { name: 'Premium tepi kedai', rows: [[45, 54], [55, 64], [65, 74]], last: true },
       ],
       maxPerBooking: 10,
     },
@@ -64,7 +66,7 @@ module.exports = {
       sections: [
         { name: 'VIP hadapan Bella (kaki lima)', rows: [[1, 3]] },
         { name: 'VIP dalam kedai', rows: [[4, 6], [7, 9]] },
-        { name: 'VIP tepi kedai', rows: [[10, 11]] },
+        { name: 'VIP tepi kedai', rows: [[10, 11]], last: true },
       ],
       maxPerBooking: 4,
     },
