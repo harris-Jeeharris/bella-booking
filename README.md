@@ -34,12 +34,14 @@ This is the live booking site for **Monday, 7 December 2026, 6 PM** at Kopi Saig
 - **Close bookings** stops online bookings at any time. Online bookings also close automatically at **5 PM on 7 Dec** (you can change this in `config.js`).
 - Optional **Telegram alert** for every new booking, using the same kind of bot as your Ops app.
 
-### Seat numbers (same as your seat plan)
-| Package | Seats | Grouping |
+### Seat numbers (seat plan 7 Dec)
+| Package | Seats | Areas |
 |---|---|---|
-| Santai | S01–S48 | Santai 1 = S01–S24, Santai 2 = S25–S48, 6 per row |
-| Premium | P01–P32 | Premium 1 = P01–P16, Premium 2 = P17–P32, 8 per row |
-| VIP | V1–V4 | 5 people per table, inside the shop |
+| Santai (68) | S01–S68 | Santai 1 = S01–S24, Santai 2 = S25–S48 (6 per row), Santai 3 beside the shop = S49–S68 (10 per row) |
+| Premium (74) | P01–P74 | Premium 1 = P01–P18, Premium 2 = P19–P36, kaki lima = P37–P44, beside the shop = P45–P74 |
+| VIP (11 tables) | V1–V11 | V1–V3 kaki lima facing Bella, V4–V9 inside the shop, V10–V11 beside the shop; 5 people per table |
+
+Seats added on 7 Dec (S49–S68, P33–P74, V5–V11) were added without renumbering. Every booking made before keeps its seat number.
 
 A booking that is waiting for its payment check still **holds** its seats, so nobody can double-book them. If someone uploads a fake or wrong receipt, press **Reject** and the seats become free again.
 

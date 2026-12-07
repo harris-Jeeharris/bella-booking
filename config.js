@@ -28,10 +28,11 @@ module.exports = {
       unit: 'seorang',
       perks: ['Kerusi biasa', '1 set makanan + 1 minuman'],
       seatPrefix: 'S',
-      // Rows follow the seat plan: Santai 1 = S01–S24, Santai 2 = S25–S48, 6 seats per row
+      // Seat plan 7 Dec (68 seats). S01–S48 unchanged; S49–S68 added beside the shop (rows of 10).
       sections: [
         { name: 'Santai 1', rows: [[1, 6], [7, 12], [13, 18], [19, 24]] },
         { name: 'Santai 2', rows: [[25, 30], [31, 36], [37, 42], [43, 48]] },
+        { name: 'Santai 3 (tepi kedai)', rows: [[49, 58], [59, 68]] },
       ],
       maxPerBooking: 10,
     },
@@ -41,10 +42,14 @@ module.exports = {
       unit: 'seorang',
       perks: ['Kerusi glamping', '1 set makanan + 1 minuman'],
       seatPrefix: 'P',
-      // Premium 1 = P01–P16, Premium 2 = P17–P32, 8 seats per row
+      // Seat plan 7 Dec (74 seats). Existing numbers keep their number; layout follows the new plan.
+      // Premium 1 = P01–P18 and Premium 2 = P19–P36 in columns of 3; P37–P44 kaki lima (pairs);
+      // P45–P74 beside the shop (rows of 10).
       sections: [
-        { name: 'Premium 1', rows: [[1, 8], [9, 16]] },
-        { name: 'Premium 2', rows: [[17, 24], [25, 32]] },
+        { name: 'Premium 1', rows: [[1, 3], [4, 6], [7, 9], [10, 12], [13, 15], [16, 18]] },
+        { name: 'Premium 2', rows: [[19, 21], [22, 24], [25, 27], [28, 30], [31, 33], [34, 36]] },
+        { name: 'Premium kaki lima', rows: [[37, 38], [39, 40], [41, 42], [43, 44]] },
+        { name: 'Premium tepi kedai', rows: [[45, 54], [55, 64], [65, 74]] },
       ],
       maxPerBooking: 10,
     },
@@ -52,10 +57,15 @@ module.exports = {
       label: 'Meja VIP',
       price: 280,
       unit: 'meja',
-      perks: ['5 orang setiap meja', 'Tempat duduk di dalam restoran', '5 set makanan + 5 minuman'],
+      perks: ['5 orang setiap meja', 'Meja VIP khas', '5 set makanan + 5 minuman'],
       seatPrefix: 'V',
       paxPerTable: 5,
-      sections: [{ name: 'VIP (dalam kedai)', rows: [[1, 4]] }],
+      // 11 tables. V1–V3 kaki lima facing Bella, V4–V9 inside the shop, V10–V11 beside the shop.
+      sections: [
+        { name: 'VIP hadapan Bella (kaki lima)', rows: [[1, 3]] },
+        { name: 'VIP dalam kedai', rows: [[4, 6], [7, 9]] },
+        { name: 'VIP tepi kedai', rows: [[10, 11]] },
+      ],
       maxPerBooking: 4,
     },
   },
